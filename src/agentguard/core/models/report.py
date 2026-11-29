@@ -145,6 +145,8 @@ class ReportStats(BaseModel):
     findings_by_category: dict[str, int] = Field(default_factory=dict)
     suppressed: int = 0
     limit_events: list[LimitEvent] = Field(default_factory=list)
+    # Findings in a text file with no excerpt because the report reached its excerpt budget.
+    excerpts_omitted: int = 0
 
 
 class Report(BaseModel):

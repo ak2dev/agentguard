@@ -206,6 +206,39 @@ def _md_code(text: str) -> str:
     return "`" + text.replace("`", "ˋ").replace("\n", " ") + "`"
 
 
+def _md_inert(code: str) -> str:
+    """Scanned code for a fenced block, with @mentions, #123 references and tag-like ``<`` broken
+    by a zero-width space as ``md_escape`` breaks them: a renderer that does not keep the fence's
+    text plain still notifies no one and opens no tag. The space has no width, so ``^`` marks
+    still line up."""
+    return regex.sub(r"(?<=@)(?=\w)|(?<=<)(?=[A-Za-z/!?])|(?<=(?:^|\s)#)(?=\d)", "​", code)
+
+
+def _md_excerpt(f: Finding) -> list[str]:
+    """A finding's flagged lines as plain text, the way a compiler shows an error: line numbers,
+    ``>`` before a flagged line and ``^`` under the matched characters."""
+    ex, loc = f.evidence.excerpt, f.location
+    if ex is None or loc is None or not ex.lines:
+        return []
+    flagged = ({x.line for x in ex.lines if x.flagged} or {x.line for x in ex.lines if x.match is not None}
+               or {loc.start.line})
+    width = len(str(max(x.line for x in ex.lines)))
+    body = []
+    for x in ex.lines:
+        before = x.text.expandtabs(4)
+        body.append(f"{'>' if x.line in flagged else ' '} {str(x.line).rjust(width)} | "
+                    + _md_inert(f"{x.text}{x.match or ''}{x.after or ''}".expandtabs(4)))
+        if x.match:
+            body.append(f"{' ' * (width + 2)} | {' ' * len(before)}{'^' * max(len((x.text + x.match).expandtabs(4)) - len(before), 1)}")
+    if ex.omitted:
+        body.append(f"{' ' * (width + 2)} | … {ex.omitted} more flagged line{'' if ex.omitted == 1 else 's'}")
+    run = max((len(m.group(0)) for line in body for m in regex.finditer(r"`+", line)), default=0)
+    fence = "`" * max(3, run + 1)                     # longer than any run of backticks in the lines
+    where = " › ".join(md_escape(s) for s in ex.section)
+    return [f"**`{f.id}`** {_md_code(f'{loc.file}:{loc.start.line}')}" + (f" · {where}" if where else ""),
+            "", fence + "text", *body, fence, ""]
+
+
 def render_markdown(report: Report, max_findings: int = 50) -> str:
     sev = report.stats.findings_by_severity
     cov = report.coverage
@@ -239,13 +272,17 @@ def render_markdown(report: Report, max_findings: int = 50) -> str:
         if not group:
             continue
         lines += [f"### {CATEGORY_TITLE[cat]} ({len(group)})", "", "| Severity | Rule | Location | Risk | Fix |", "|---|---|---|---|---|"]
-        for f in group[:max(left, 0)]:
+        listed = group[:max(left, 0)]
+        for f in listed:
             loc = _md_code(f"{f.primary.path}:{f.primary.start_line}") if f.primary else ""
             fix = f"{FIX_LABEL[f.fix.kind]}. {md_escape(f.fix.summary)[:200]}"
             lines.append(f"| {f.severity.value} | `{f.id}` | {loc} | {md_escape(f.risk)[:300]} | {fix} |")
         hidden += max(0, len(group) - max(left, 0))
         left -= len(group)
         lines.append("")
+        code = [line for f in listed for line in _md_excerpt(f)]
+        if code:
+            lines += ["<details><summary>Where these findings are, line by line</summary>", "", *code, "</details>", ""]
     if hidden > 0:
         lines += [f"…and {hidden} more. See the full report artifact.", ""]
     if report.chains:

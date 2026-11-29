@@ -465,6 +465,11 @@ def span_of(doc_text: str, *needles: str, path: str) -> Span:
         pos, found = hit, True
     if not found:
         return Span(path=path)
+    return span_at(doc_text, pos, path=path)
+
+
+def span_at(doc_text: str, pos: int, *, path: str) -> Span:
+    """The span ``span_of`` gives for a match at offset ``pos``: from there to the end of its line."""
     line = doc_text.count("\n", 0, pos) + 1
     col = pos - (doc_text.rfind("\n", 0, pos) + 1) + 1
     end = doc_text.find("\n", pos)

@@ -17,6 +17,7 @@ import base64
 import hashlib
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote
 
 from .. import verdict as verdicts
 from ..models import Finding, ImmutableRef, Report
@@ -154,6 +155,30 @@ details.trace summary::-webkit-details-marker{display:none}
 details.trace summary::before{content:"+";display:inline-block;width:1.1em;color:var(--accent)}details.trace[open] summary::before{content:"-"}
 details.trace ol{margin:0;padding:4px 14px 12px 38px;color:var(--fg-2)}details.trace li span{color:var(--muted)}
 .uncounted{color:var(--muted);font-size:.8rem;border:1px dashed var(--line-2);border-radius:4px;padding:1px 7px}
+.f.critical{--sev:var(--crit)}.f.high{--sev:var(--high)}.f.medium{--sev:var(--med)}.f.low{--sev:var(--low)}.f.info{--sev:var(--info)}
+.where{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:0 0 12px;padding:10px 13px;border:1px solid var(--line-2);border-radius:6px;background:var(--surface)}
+.where .lbl{font-size:.7rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.crumbs{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 0;min-width:0;font:13px/1.5 "AG Mono",ui-monospace,monospace;color:var(--muted)}
+.crumbs>span{overflow-wrap:anywhere}.crumbs i{font-style:normal;margin:0 6px;color:var(--line-2)}
+.crumbs a{color:inherit;text-decoration:none;border-bottom:1px dotted}.crumbs a:hover{color:var(--accent)}
+.crumbs .comp{margin-right:10px;padding:0 8px;border:1px solid var(--line-2);border-radius:999px;font:12px/1.6 "AG Inter",ui-sans-serif,system-ui,sans-serif;color:var(--fg-2)}
+.crumbs .comp .k{margin-right:4px;color:var(--muted)}
+.crumbs .file{padding:0 5px;border-radius:3px;background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg);font-weight:650}
+.crumbs .sec{padding:0 5px;border:1px solid var(--line-2);border-radius:3px;color:var(--fg-2)}
+.crumbs .at{padding:0 6px;border:1px solid color-mix(in srgb,var(--sev) 45%,transparent);border-radius:3px;background:color-mix(in srgb,var(--sev) 11%,transparent);color:var(--sev);font-weight:600}
+.xc .fn{color:var(--fg);font-weight:600}.xc .open{margin-left:auto}
+table.lines{width:100%;border-collapse:collapse;background:var(--term);font:12.5px/1.65 "AG Mono",ui-monospace,monospace}
+table.lines td{padding:0;border:0;vertical-align:top}
+table.lines tr:first-child td{padding-top:9px}table.lines tr:last-child td{padding-bottom:9px}
+table.lines .n{width:1%;padding:0 10px 0 13px;border-right:1px solid var(--line);color:#5c5650;text-align:right;white-space:nowrap;user-select:none}
+table.lines .c{padding:0 14px 0 12px;color:var(--fg-2);white-space:pre-wrap;overflow-wrap:anywhere}
+table.lines code{padding:0;border:0;background:none;color:inherit;font:inherit;white-space:inherit}
+table.lines tr.hit td{background:color-mix(in srgb,var(--sev) 9%,transparent)}
+table.lines tr.hit .n{color:var(--sev);box-shadow:inset 3px 0 var(--sev)}table.lines tr.hit .c{color:var(--fg)}
+table.lines mark{padding:1px 0;border-radius:2px;background:color-mix(in srgb,var(--sev) 30%,transparent);box-shadow:inset 0 -2px var(--sev);color:var(--fg)}
+table.lines tr.more td{color:var(--muted);font-style:italic}
+.matched{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:0;padding:8px 13px 10px;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem}
+.matched code{border-color:color-mix(in srgb,var(--sev) 40%,transparent);background:color-mix(in srgb,var(--sev) 13%,transparent);color:var(--fg)}
 .tier{font-family:"AG Mono",ui-monospace,monospace;font-size:.82rem}
 @media (max-width:1150px){.page{border-left:0;border-right:0}}
 @media (max-width:1000px){.top{grid-template-columns:minmax(0,1fr)}}
@@ -223,6 +248,122 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+# -- where a finding is: the trail and the flagged lines (as on the /scan page) -----------------
+_DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>'
+_KIND = {
+    "skill": "skill", "mcp": "MCP server", "plugin": "plugin", "instructions": "instructions", "agent": "subagent",
+    "command": "command", "config": "MCP config", "package": "package", "settings": "settings", "hook": "hook",
+    "ci": "CI workflow", "workspace": "workspace", "image": "image", "connector": "connector", "bundle": "bundle",
+    "marketplace": "marketplace", "repo": "repository", "host": "agent host",
+}
+
+
+def _tree_url(report: Report, folder: str) -> str | None:
+    """A folder of the scanned GitHub repository at the scanned commit ("" is the repository)."""
+    t = report.target.ref
+    if not isinstance(t, ImmutableRef) or t.kind.value != "github" or not t.resolved:
+        return None
+    tail = "/" + quote(folder, safe="/") if folder else ""
+    return f"https://github.com/{'/'.join(t.locator.split('/')[:2])}/tree/{t.resolved}{tail}"
+
+
+def _file_url(report: Report, loc) -> str | None:  # noqa: ANN001 - a Location
+    """The file at the scanned commit, at the finding's line or lines."""
+    t = report.target.ref
+    if not isinstance(t, ImmutableRef) or loc.container or "!/" in loc.file:
+        return None
+    url = t.url_for(quote(loc.file, safe="/"), loc.start.line)
+    if not url or not url.startswith("https://"):
+        return None
+    end = loc.end.line if loc.end else loc.start.line
+    return url + f"-L{end}" if end > loc.start.line and url.endswith(f"#L{loc.start.line}") else url
+
+
+def _line_label(loc) -> str:  # noqa: ANN001 - a Location
+    s, col = loc.start.line, loc.start.column
+    end = loc.end.line if loc.end else s
+    if end > s and not (end == s + 1 and loc.end is not None and loc.end.column == 1):
+        return f"lines {s}–{end}"
+    return f"line {s}, column {col}" if col > 1 else f"line {s}"
+
+
+def _flagged(f: Finding) -> set[int]:
+    ex, loc = f.evidence.excerpt, f.location
+    if ex is None or loc is None:
+        return set()
+    lines = {line.line for line in ex.lines if line.flagged}
+    return lines or {line.line for line in ex.lines if line.match is not None} or {loc.start.line}
+
+
+def _in_excerpt(f: Finding, text: str) -> bool:
+    """Whether the excerpt already shows ``text`` (a snippet): on a flagged line, or as the file's path."""
+    ex, loc = f.evidence.excerpt, f.location
+    text = text[:-1] if text.endswith("…") else text
+    if ex is None or loc is None or not text:
+        return False
+    if loc.file == text or loc.file.endswith("/" + text):
+        return True
+    hits = _flagged(f)
+    return any(text in f"{line.text}{line.match or ''}{line.after or ''}" for line in ex.lines if line.line in hits)
+
+
+def _where(report: Report, f: Finding) -> str:
+    """Component › repository › folders › file › where in the file › line."""
+    loc = f.location
+    nested = loc.file.split("!/")
+    inner = nested.pop().split("/")
+    name = inner.pop() or "(file)"
+    parts: list[tuple[str, str, str]] = []           # class, inner HTML, separator before it
+    kind, _, rest = (loc.artifact or "").partition(":")
+    if rest:
+        parts.append(("comp", f'<span class="k">{e(_KIND.get(kind, kind))}</span>{e(rest)}', ""))
+    root = None if nested else _tree_url(report, "")
+    if root:
+        parts.append(("root", f'<a href="{e(root)}">{e("/".join(report.target.ref.locator.split("/")[:2]))}</a>', ""))  # type: ignore[union-attr]
+    for i, box in enumerate(nested):
+        parts.append(("box", e(box), "›" if i else ""))
+    path = ""
+    for d in (d for d in inner if d):
+        path = f"{path}/{d}" if path else d
+        url = None if nested else _tree_url(report, path)
+        parts.append(("dir", f'<a href="{e(url)}">{e(d)}</a>' if url else e(d), "/"))
+    url = _file_url(report, loc)
+    parts.append(("file", f'<a href="{e(url)}">{e(name)}</a>' if url else e(name), "/"))
+    for s in (f.evidence.excerpt.section if f.evidence.excerpt else []):
+        parts.append(("sec", e(s), "›"))
+    parts.append(("at", e(_line_label(loc)), "›"))
+    html_parts = []
+    for i, (cls, inner_html, sep) in enumerate(parts):
+        if i and sep and parts[i - 1][0] != "comp":
+            html_parts.append(f'<i aria-hidden="true">{sep}</i>')
+        html_parts.append(f'<span class="{cls}">{inner_html}</span>')
+    return f'<p class="where"><span class="lbl">Where</span><span class="crumbs">{"".join(html_parts)}</span></p>'
+
+
+def _excerpt(report: Report, f: Finding) -> str:
+    """The flagged lines with a little context, line numbers, and the matched characters marked."""
+    ex, loc = f.evidence.excerpt, f.location
+    hits = _flagged(f)
+    rows = []
+    for line in ex.lines:  # type: ignore[union-attr]
+        code = e(line.text) + (f"<mark>{e(line.match)}</mark>" if line.match is not None else "") + e(line.after or "")
+        hit = ' class="hit"' if line.line in hits else ""
+        rows.append(f'<tr{hit}><td class="n">{line.line}</td><td class="c"><code>{code}</code></td></tr>')
+    if ex.omitted:  # type: ignore[union-attr]
+        rows.append(f'<tr class="more"><td class="n">⋮</td><td class="c">{_plural(ex.omitted, "more flagged line")}</td></tr>')  # type: ignore[union-attr]
+    url = _file_url(report, loc)
+    link = ""
+    if url:
+        label = "View on GitHub" if url.startswith(("https://github.com/", "https://gist.github.com/")) else "View source"
+        link = f'<a class="open" href="{e(url)}">{label}</a>'
+    marks = [line for line in ex.lines if line.match]  # type: ignore[union-attr]
+    matched = (f'<p class="matched"><span>Matched</span><code>{e(marks[0].match)}</code></p>'  # type: ignore[arg-type]
+               if len(marks) == 1 and (marks[0].text or marks[0].after) else "")
+    name = loc.file.split("!/")[-1].rsplit("/", 1)[-1]  # type: ignore[union-attr]
+    return (f'<figure class="ev xc"><figcaption>{_DOTS}<code class="fn">{e(name)}</code><span>{e(_line_label(loc))}</span>{link}'
+            f'</figcaption><table class="lines">{"".join(rows)}</table>{matched}</figure>')
+
+
 def _same(a: str, b: str) -> bool:
     return a.strip().rstrip(".").casefold() == b.strip().rstrip(".").casefold()
 
@@ -240,13 +381,11 @@ def _finding(report: Report, f: Finding) -> list[str]:
         out.append(f'<p class="msg">{e(f.risk)}</p>')
     facts = []
     loc = f.location
+    ex = f.evidence.excerpt if loc and f.evidence.excerpt and f.evidence.excerpt.lines else None
     if loc:
-        where = _loc_link(report, loc.file, loc.start.line, loc.start.column)
-        if loc.container:
-            where = f"<code>{e(loc.container)}</code> » {where}"
-        facts.append(("Location", where, "wide"))
-        if loc.artifact:
-            facts.append(("Artifact", e(loc.artifact), ""))
+        out.append(_where(report, f))
+    if ex:
+        out.append(_excerpt(report, f))
     facts.append(("Confidence", e(f.confidence.value), ""))
     facts.append(("Lane", e(f.lane.value), ""))
     if f.engines:
@@ -265,15 +404,16 @@ def _finding(report: Report, f: Finding) -> list[str]:
         cells.append(f"<div{attr}><dt>{k}</dt><dd>{v}</dd></div>")
     out.append('<dl class="facts">' + "".join(cells) + "</dl>")
     narrative = f.flow.narrative if f.flow else ""
-    shown = [ev for ev in f.evidence.items[:3] if str(ev.snippet) and not (narrative and _same(str(ev.snippet), narrative))]
+    shown = [ev for ev in f.evidence.items[:3] if str(ev.snippet) and not (narrative and _same(str(ev.snippet), narrative))
+             and not _in_excerpt(f, str(ev.snippet))]
     decoded = str(f.evidence.decoded)
     if shown or decoded:
-        out.append("<h4>Evidence</h4>")
-    dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>'
+        out.append("<h4>More evidence</h4>" if ex else "<h4>Evidence</h4>")
+    dots = _DOTS
     if decoded:
         via = e(" → ".join(f.evidence.derivation)) if f.evidence.derivation else "hidden content"
         source = str(f.evidence.snippet)
-        if source and not _same(source, decoded):
+        if source and not _same(source, decoded) and not _in_excerpt(f, source):
             out.append(f'<figure class="ev"><figcaption>{dots}<span>source line</span></figcaption><pre><code>{e(source)}</code></pre></figure>')
         out.append(f'<figure class="ev"><figcaption>{dots}<span>decoded ({via})</span></figcaption><pre><code>{e(decoded)}</code></pre></figure>')
     else:

@@ -53,6 +53,8 @@ from .finding import (
     Chain,
     Evidence,
     EvidenceSummary,
+    Excerpt,
+    ExcerptLine,
     Finding,
     Fix,
     FlowPath,
