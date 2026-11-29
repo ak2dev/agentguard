@@ -25,7 +25,7 @@ from ..models.enums import ArtifactRole, CapLabel, EvidenceKind, Severity
 from ..secrets import find_secrets, is_placeholder
 from ..textutil import TIMEOUT
 from .base import Context
-from .config_units import ConfigCommand, locate_value
+from .config_units import ConfigCommand, locate_key, locate_value
 from .heuristics import CREDENTIAL_PATH, EGRESS_CODE, ENV_DUMP, EXEC_CODE, NETWORK_FETCH, TOKEN_ENV, search
 
 _F = regex.IGNORECASE
@@ -292,7 +292,7 @@ class SettingsAnalyzer:
             sev = (severity or det.severity).bump(-1)
             message += " (in your own user configuration)"
         text = value if isinstance(value, str) else ""
-        span = locate_value(doc, keys, text) if text else span_of(doc.text, *[k for k in keys if not k.isdigit()][-2:], path=path)
+        span = locate_value(doc, keys, text) if text else locate_key(doc, keys)
         cid = self._cid(path)
         shown = snippet if snippet is not None else (f"{keys[-1]}: {value!r}" if value is not None else ".".join(keys))
         self.ctx.emit(rule, component_ids=[cid] if cid else [], span=span, snippet=shown[:300], kind=EvidenceKind.config,

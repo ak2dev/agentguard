@@ -376,15 +376,42 @@ function main(root) {
     return { ...(t.ref || {}), kind: t.ref?.kind || t.kind, commit: t.commit };
   }
 
+  // The file at the scanned commit, at the finding's line (or lines: #L12-L14 on GitHub).
   function locationUrl(ref, loc) {
-    if (!ref?.source_url_template || !ref.resolved || !loc?.file || loc.container) return null;
+    if (!ref?.source_url_template || !ref.resolved || !loc?.file || loc.container || loc.file.includes("!/")) return null;
     const path = loc.file.split("/").map(encodeURIComponent).join("/");
-    return ref.source_url_template.replace("{resolved}", ref.resolved).replace("{path}", path).replace("{line}", String(loc.start?.line || 1));
+    const start = loc.start?.line || 1, end = loc.end?.line || start;
+    const line = end > start && ref.source_url_template.endsWith("#L{line}") ? `${start}-L${end}` : String(start);
+    return ref.source_url_template.replace("{resolved}", ref.resolved).replace("{path}", path).replace("{line}", line);
+  }
+
+  // A folder of the scanned GitHub repository at the scanned commit ("" is the repository itself).
+  function treeUrl(ref, dir) {
+    if (ref?.kind !== "github" || !ref.resolved || !ref.locator) return null;
+    const [owner, repo] = ref.locator.split("/");
+    const tail = dir ? "/" + dir.split("/").map(encodeURIComponent).join("/") : "";
+    return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${ref.resolved}${tail}`;
   }
 
   // A finding's location (file, line; the archive or image it is inside, when it is) and an evidence span.
   function where(loc) { return loc ? `${loc.container ? loc.container + " › " : ""}${loc.file}:${loc.start?.line ?? 1}` : ""; }
   function whereSpan(span) { return span ? `${span.path}:${span.start_line ?? 1}` : ""; }
+
+  // A location's file path split for display: the archives or bundles it is nested in
+  // ("outer.zip!/inner/file"), then the folders, then the file name.
+  function locParts(loc) {
+    const nested = String(loc.file || "").split("!/");
+    const inner = nested.pop().split("/");
+    const name = inner.pop() || "(file)";
+    return { containers: nested, dirs: inner.filter(Boolean), name };
+  }
+
+  // "line 12", "line 12, column 9", "lines 12–14".
+  function lineLabel(loc) {
+    const s = loc.start?.line ?? 1, e = loc.end?.line ?? s, col = loc.start?.column ?? 1;
+    if (e > s && !(e === s + 1 && (loc.end?.column ?? 1) === 1)) return `lines ${s}–${e}`;
+    return col > 1 ? `line ${s}, column ${col}` : `line ${s}`;
+  }
 
   function renderTarget(report, meta, label) {
     const t = targetRef(report);
@@ -699,12 +726,98 @@ function main(root) {
     block: "Counts on its own", evidence: "Counts when a second signal backs it", hunt: "Advisory (hunt lane)",
   };
 
+  // -- where a finding is: the trail and the flagged lines -----------------------------------
+  // Component kinds as the engine labels them ("skill:pdf", "mcp:github"), in words.
+  const KIND_LABEL = {
+    skill: "skill", mcp: "MCP server", plugin: "plugin", instructions: "instructions", agent: "subagent", command: "command",
+    config: "MCP config", package: "package", settings: "settings", hook: "hook", ci: "CI workflow", workspace: "workspace",
+    image: "image", connector: "connector", bundle: "bundle", marketplace: "marketplace", repo: "repository", host: "agent host",
+  };
+
+  // The summary row's location: folders dimmed, the file name bright, then the line.
+  function locSummary(loc) {
+    const { containers, dirs, name } = locParts(loc);
+    const head = [...containers.map((c) => c + " › "), dirs.length ? dirs.join("/") + "/" : ""].join("");
+    return el("span", { class: "loc", title: where(loc) },
+      head ? el("span", { class: "dir" }, head) : null, el("span", { class: "file" }, name), el("span", { class: "at" }, `:${loc.start?.line ?? 1}`));
+  }
+
+  // The lines an excerpt flags (reports from an engine before `flagged` existed: the lines with
+  // part of the match on them, or the located line).
+  function flagged(ex, loc) {
+    if (ex.lines.some((l) => l.flagged)) return ex.lines.filter((l) => l.flagged);
+    const marked = ex.lines.filter((l) => l.match !== undefined && l.match !== null);
+    return marked.length ? marked : ex.lines.filter((l) => l.line === (loc.start?.line ?? 1));
+  }
+
+  // Component › repository › folders › file › where in the file › line. Folders and the file
+  // link to the scanned commit on GitHub.
+  function renderWhere(loc, ex, ref) {
+    const { containers, dirs, name } = locParts(loc);
+    const items = [];   // [class, content, separator before it, title]
+    const [kind, ...rest] = String(loc.artifact || "").split(":");
+    if (rest.length) items.push(["c-comp", [el("span", { class: "c-kind" }, KIND_LABEL[kind] || kind), rest.join(":")], "", "The component this file belongs to"]);
+    const root = !containers.length ? treeUrl(ref, "") : null;
+    if (root) items.push(["c-root", el("a", { href: root }, ref.locator.split("/").slice(0, 2).join("/")), "", "Repository"]);
+    containers.forEach((c, i) => items.push(["c-box", c, i ? "›" : "", "Archive or bundle"]));
+    let path = "";
+    for (const d of dirs) {
+      path = path ? `${path}/${d}` : d;
+      const href = containers.length ? null : treeUrl(ref, path);
+      items.push(["c-dir", href ? el("a", { href }, d) : d, "/", "Folder"]);
+    }
+    const fileHref = locationUrl(ref, loc);
+    items.push(["c-file", fileHref ? el("a", { href: fileHref }, name) : name, "/", "File"]);
+    for (const s of ex?.section || []) items.push(["c-sec", s, "›", "Where in the file"]);
+    items.push(["c-at", lineLabel(loc), "›", "Line"]);
+    return el("div", { class: "where" },
+      el("span", { class: "where-label", "aria-hidden": "true" }, "Where"),
+      el("ol", { class: "crumbs", "aria-label": "Where the finding is" }, ...items.map(([cls, content, sep, title], i) => el("li", { class: cls, title },
+        i && sep && items[i - 1][0] !== "c-comp" ? el("span", { class: "sep", "aria-hidden": "true" }, sep) : null,
+        el("span", { class: "c-v" }, content)))));
+  }
+
+  // The flagged lines with a little context, line numbers, and the matched characters marked.
+  function renderExcerpt(f, ex, ref, hidden) {
+    const loc = f.location;
+    const hits = new Set(flagged(ex, loc).map((l) => l.line));
+    const fileHref = locationUrl(ref, loc);
+    const { name } = locParts(loc);
+    const rows = ex.lines.map((l) => {
+      const hit = hits.has(l.line);
+      const code = el("code", {}, l.text ?? "",
+        l.match !== undefined && l.match !== null ? el("mark", {}, l.match) : null, l.after ?? "");
+      return el("tr", { class: hit ? "hit" : null },
+        el("td", { class: "ln" }, String(l.line)),
+        el("td", { class: "code" }, hit ? el("span", { class: "visually-hidden" }, "Flagged line: ") : null, code));
+    });
+    if (ex.omitted) {
+      rows.push(el("tr", { class: "more" }, el("td", { class: "ln" }, "⋮"),
+        el("td", { class: "code" }, `${plural(ex.omitted, "more flagged line")}${fileHref ? " — see the file on GitHub" : ""}`)));
+    }
+    const marks = ex.lines.filter((l) => l.match);
+    const matched = marks.length === 1 && (marks[0].text || marks[0].after) ? marks[0].match : null;
+    return el("div", { class: "evidence excerpt" },
+      el("p", { class: "ev-cap" },
+        el("span", { class: "ev-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")),
+        el("code", { class: "ev-file" }, name),
+        el("span", {}, lineLabel(loc)),
+        hidden ? el("span", { class: "pill" }, "hidden content") : null,
+        fileHref ? el("a", { class: "ev-open", href: fileHref }, "View on GitHub") : null),
+      el("div", { class: "excerpt-scroll" }, el("table", { class: "excerpt-lines" }, el("tbody", {}, ...rows))),
+      matched ? el("p", { class: "ev-match" }, el("span", { class: "muted" }, "Matched"), el("code", {}, matched)) : null);
+  }
+
   function renderFinding(f, ref) {
-    const loc = locationUrl(ref, f.location);
     const maps = Object.entries(f.mappings || {}).flatMap(([fw, ids]) => (ids || []).map((id) => [fw, id]));
     const ev = f.evidence || {};
+    const ex = f.location && ev.excerpt?.lines?.length ? ev.excerpt : null;
+    const hidden = (f.tags || []).includes("hidden");
+    // With an excerpt, the snippet is shown only when it says something the flagged lines do not.
+    const shownInExcerpt = (s) => ex && (f.location.file === s || f.location.file.endsWith(`/${s}`)
+      || flagged(ex, f.location).some((l) => [l.text, l.match, l.after].join("").includes(String(s).replace(/…$/, ""))));
     const main = ev.snippet && f.location
-      ? [{ location: { path: f.location.file, start_line: f.location.start?.line }, snippet: ev.snippet, hidden: (f.tags || []).includes("hidden") }]
+      ? [{ location: { path: f.location.file, start_line: f.location.start?.line }, snippet: ev.snippet, hidden }]
       : ev.snippet ? [{ location: null, snippet: ev.snippet }] : [];
     const seen = new Set(main.map((e) => `${whereSpan(e.location)}|${e.snippet}`));
     const items = (ev.items || []).filter((e) => {
@@ -713,29 +826,35 @@ function main(root) {
       seen.add(k);
       return true;
     }).slice(0, 6);
+    const snippets = ex ? main.filter((e) => !shownInExcerpt(e.snippet)).map((e) => ({ ...e, detail: "as the rule read it" })) : main;
     const counted = f.category === "hygiene" ? "Informational" : f.corroborated === false ? "No: needs a second signal" : "Yes";
     const lane = `${f.lane}${(f.tags || []).includes("triage-agrees") ? " · the triage model agrees" : ""}`;
     const fix = f.fix || {};
     const title = f.variant ? `${f.id}/${f.variant}` : f.id;
     return el("details", { class: `finding ${f.severity}`, open: f.severity === "critical" || f.severity === "high" },
-      el("summary", {}, sevBadge(f.severity), el("strong", {}, f.title), f.location ? el("span", { class: "loc" }, where(f.location)) : null),
+      el("summary", {}, sevBadge(f.severity), el("strong", {}, f.title), f.location ? locSummary(f.location) : null),
       el("div", { class: "finding-body" },
         f.risk && !same(f.risk, f.title) ? el("p", { class: "finding-msg" }, f.risk) : null,
+        f.location ? renderWhere(f.location, ex, ref) : null,
+        ex ? renderExcerpt(f, ex, ref, hidden) : null,
+        snippets.length || items.length || ev.decoded ? el("div", {}, el("h4", {}, ex ? "More evidence" : "Evidence"),
+          ...snippets.map(renderEvidence),
+          ev.decoded ? renderEvidence({ location: null, snippet: ev.decoded, hidden: true, decode_path: ev.derivation || [], detail: "decoded" }) : null,
+          ...items.map(renderEvidence)) : null,
         el("dl", { class: "facts" },
           fact("Rule", [el("a", { href: `${siteBase}/rules/${f.id.toLowerCase()}/` }, title), el("span", { class: "muted" }, ` v${f.rule_version}`)]),
           fact("Category", f.category),
           fact("Lane", el("span", { title: LANE_TEXT[f.lane] || "" }, lane)),
           fact("Confidence", f.confidence),
           fact("Counts towards the verdict", counted),
-          f.adjudication ? fact("Model review", `${f.adjudication.status} (${f.adjudication.model || "model"})`) : null,
-          f.location ? fact("Location", loc ? el("a", { href: loc }, where(f.location)) : where(f.location), "wide") : null),
-        main.length || items.length || ev.decoded ? el("div", {}, el("h4", {}, "Evidence"),
-          ...main.map(renderEvidence),
-          ev.decoded ? renderEvidence({ location: null, snippet: ev.decoded, hidden: true, decode_path: ev.derivation || [], detail: "decoded" }) : null,
-          ...items.map(renderEvidence)) : null,
+          f.adjudication ? fact("Model review", `${f.adjudication.status} (${f.adjudication.model || "model"})`) : null),
         (f.trace || []).length > 1 ? el("div", {}, el("h4", {}, "Trace"),
-          el("ol", { class: "trace" }, ...f.trace.map((s) => el("li", {}, el("code", {}, `${s.file}:${s.line}`), s.role ? ` ${s.role}` : "",
-            s.note ? el("span", { class: "muted" }, ` ${s.note}`) : null)))) : null,
+          el("ol", { class: "trace" }, ...f.trace.map((s) => {
+            const at = `${s.file}:${s.line}`;
+            const href = locationUrl(ref, { file: s.file, start: { line: s.line } });
+            return el("li", {}, href ? el("a", { href }, el("code", {}, at)) : el("code", {}, at), s.role ? ` ${s.role}` : "",
+              s.note ? el("span", { class: "muted" }, ` ${s.note}`) : null);
+          }))) : null,
         f.explanation || fix.summary ? el("div", { class: "advice" },
           f.explanation ? el("div", {}, el("h4", {}, "Why it matters"), el("p", {}, f.explanation)) : null,
           fix.summary ? el("div", { class: "fix" }, el("h4", {}, FIX_LABEL[fix.kind] || "How to fix"), el("p", {}, fix.summary)) : null) : null,
@@ -770,6 +889,11 @@ function main(root) {
     for (const a of skipped) items.push(el("li", {}, el("code", {}, a.id), ` ${a.status}: ${a.reason}`));
     for (const e of events.slice(0, 50)) items.push(el("li", {}, el("code", {}, e.kind), ` ${e.path}${e.detail ? " — " + e.detail : ""}`));
     if (events.length > 50) items.push(el("li", {}, `…and ${events.length - 50} more (see the JSON report).`));
+    const noExcerpt = report.stats?.excerpts_omitted || 0;
+    if (noExcerpt) {
+      items.push(el("li", {}, `${plural(noExcerpt, "finding")} (the least severe) ${noExcerpt === 1 ? "has" : "have"} no code excerpt: `
+        + "the report holds about 1 MB of excerpts. Each still shows its file and line."));
+    }
     items.push(el("li", {}, "The scanned project's own .agentguard.yaml is ignored, so it cannot suppress its own findings."));
     return el("details", { class: "coverage" }, el("summary", {}, "What was not scanned"), el("ul", {}, ...items));
   }

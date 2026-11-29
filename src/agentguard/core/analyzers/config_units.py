@@ -26,7 +26,8 @@ from typing import Any, ClassVar
 import regex
 
 from ..artifacts import TextUnit
-from ..inventory_surfaces import Doc, span_of
+from ..inventory_surfaces import Doc, span_at, span_of
+from ..jsonpos import member
 from ..mcp_config import SERVER_MAP_KEYS
 from ..models import Span
 from ..normalize.unicode import normalize
@@ -87,11 +88,32 @@ def _needle(doc: Doc, value: str) -> str:
     return first
 
 
+def _member(doc: Doc, keypath: tuple[str, ...]) -> tuple[int, int, int] | None:
+    """Where the member at ``keypath`` is in a JSON document (None for other formats, or when
+    the path does not reach from the document's root)."""
+    return member(doc.text, keypath) if doc.fmt in ("json", "json5") and keypath else None
+
+
+def locate_key(doc: Doc, keypath: tuple[str, ...]) -> Span:
+    """Span of a member by its key path: in JSON, that member's own key (the fourth plugin's
+    ``strict``, not the first one in the file); else the last two key names searched in order."""
+    hit = _member(doc, keypath)
+    if hit is not None:
+        start = hit[0] + 1 if doc.text[hit[0]] == '"' else hit[0]
+        return span_at(doc.text, start, path=doc.path)
+    return span_of(doc.text, *[k for k in keypath if not k.isdigit()][-2:], path=doc.path)
+
+
 def locate_value(doc: Doc, keypath: tuple[str, ...], value: str) -> Span:
     """Span of a value: the value's own text when it can be found, else its key."""
     needle = _needle(doc, value)
     keys = [k for k in keypath if not k.isdigit()]
     text = doc.text
+    hit = _member(doc, keypath)
+    if hit is not None:
+        key_at, start, end = hit
+        at = text.find(needle, start, end) if needle else -1
+        return span_at(text, at if at >= 0 else key_at + (text[key_at] == '"'), path=doc.path)
     if needle and keys:
         key_at = text.find(keys[-1])
         if key_at >= 0 and text.find(needle, key_at) >= 0:

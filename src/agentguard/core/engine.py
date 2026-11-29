@@ -19,6 +19,7 @@ from .analyzers.base import Context, RawFinding
 from .analyzers.registry import ANALYZERS, CORRELATORS, native_available
 from .chains import build_chains
 from .coverage import compute_coverage
+from .excerpt import add_excerpts
 from .inventory import NESTED, Inventory, build_inventory
 from .models import (
     Adjudication,
@@ -236,6 +237,7 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
     findings = apply_baseline(findings, options)
     findings.sort(key=Finding.sort_key)
     suppressed.sort(key=Finding.sort_key)
+    excerpts_omitted = add_excerpts(findings, inv)
 
     score_value = verdicts.score(findings)
     verdict, reasons = verdicts.decide(findings, chains, score_value=score_value)
@@ -256,6 +258,7 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
         findings_by_category={c.value: by_cat.get(c.value, 0) for c in Category},
         suppressed=len(suppressed),
         limit_events=sorted(ctx.data["limit_events"], key=lambda e: (e.kind, e.path)),  # type: ignore[arg-type]
+        excerpts_omitted=excerpts_omitted,
     )
     intel_version = getattr(options.intel, "version", "") if options.intel is not None else ""
     report = Report(

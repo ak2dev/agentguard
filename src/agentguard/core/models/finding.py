@@ -77,6 +77,30 @@ class Evidence(BaseModel):
     engine: str = ""
 
 
+class ExcerptLine(BaseModel):
+    """One line of an excerpt. A line the match is on is split in three: the text before the
+    match (``text``), the matched characters (``match``) and the rest of the line (``after``).
+    Other lines carry only ``text``. Each part is redacted on its own, so no index arithmetic
+    is needed to show the match, and a secret is never split between two parts."""
+
+    line: int                                        # 1-based line number in the file
+    text: RedactedText = RedactedText.of("")
+    match: RedactedText | None = None
+    after: RedactedText | None = None
+    flagged: bool | None = None                      # True on the lines the finding is about; context lines omit it
+
+
+class Excerpt(BaseModel):
+    """The lines of the file a finding points at, with a little context, as a reader needs
+    them to see exactly where the finding is."""
+
+    # Where in the file, outermost first: Markdown headings, a frontmatter, JSON, YAML or
+    # TOML key path, or the enclosing Python class and function.
+    section: list[RedactedText] = Field(default_factory=list)
+    lines: list[ExcerptLine] = Field(default_factory=list)
+    omitted: int = 0                                 # flagged lines not shown (a long span)
+
+
 class EvidenceSummary(BaseModel):
     """The evidence of a finding as the report shows it."""
 
@@ -85,6 +109,7 @@ class EvidenceSummary(BaseModel):
     decoded: RedactedText = RedactedText.of("")     # hidden / encoded payload, decoded
     derivation: list[str] = Field(default_factory=list)  # decode / extract steps back to the original line
     items: list[Evidence] = Field(default_factory=list)  # every engine's evidence
+    excerpt: Excerpt | None = None                  # the flagged lines of the file, match marked
 
 
 class TraceStep(BaseModel):

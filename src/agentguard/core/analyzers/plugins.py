@@ -22,7 +22,7 @@ from ..models import Component, Span
 from ..models.enums import ArtifactRole, ComponentKind, EvidenceKind, Severity
 from ..textutil import sha256_hex
 from .base import Context
-from .config_units import ConfigCommand, locate_value
+from .config_units import ConfigCommand, locate_key, locate_value
 from .heuristics import EGRESS_CODE, EXEC_CODE, search
 from .settings import _DYN_EXEC, _NET, _OFFICIAL_MARKETPLACE, _get, _host, _strs, is_local_host, is_repo_file, iter_hooks
 
@@ -132,8 +132,7 @@ class PluginAnalyzer:
     def flag(self, rule: str, doc: Doc, keys: tuple[str, ...], message: str, *, value: Any = None, severity: Severity | None = None,
              snippet: str | None = None, cid: str | None = None, related: list[Span] | None = None) -> None:
         text = value if isinstance(value, str) else ""
-        named = [k for k in keys if not k.isdigit()]
-        span = locate_value(doc, keys, text) if text else span_of(doc.text, *named[-2:], path=doc.path)
+        span = locate_value(doc, keys, text) if text else locate_key(doc, keys)
         owner = cid if cid is not None else self._cid(doc.path)
         shown = snippet if snippet is not None else (f"{keys[-1]}: {value!r}" if value is not None else ".".join(keys))
         self.ctx.emit(rule, component_ids=[owner] if owner else [], span=span, snippet=shown[:300], kind=EvidenceKind.config,

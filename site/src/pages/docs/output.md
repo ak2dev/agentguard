@@ -28,6 +28,7 @@ The top level carries the tool, rule-pack and intelligence versions, the target 
 - severity, confidence and lane, and whether it counts towards the verdict;
 - a location: artifact, file, line and column, and the archive or image it is inside;
 - evidence: a **redacted** snippet, invisible characters made visible, the decoded payload and the decoding steps, and every engine's own evidence;
+- an excerpt (`evidence.excerpt`) when the finding is in a text file: the `flagged` lines with two lines of context, each matched line split into the text before the match, the `match` and the text `after` it, and `section`, where in the file the lines are (Markdown headings or code block, a frontmatter, JSON, YAML or TOML key path, the enclosing Python class and function). When a rule gives a line rather than exact characters, the evidence snippet, the token at the rule's column or a name the message quotes is marked where it stands on that line or a few lines below it. Excerpts are redacted like snippets, and a match that touches a secret covers all of it. A report carries about 1 MB of them, most severe findings first; `stats.excerpts_omitted` counts the findings left without one. The HTML report shows them as on the website, and the Markdown report as plain text with `^` under the match;
 - a trace from instruction to source to sink, and the chain it belongs to;
 - a fix: its kind (auto, patch, guidance, do not install) and summary;
 - standards mappings, the engines that reported it, the model review when one ran, references and a stable fingerprint.
@@ -36,7 +37,7 @@ Secrets are always shown as the first four characters plus a short hash (for exa
 
 ## Agent-safe output
 
-`--agent-safe` (always on in `agentguard serve`) withholds snippets and decoded payloads and strips control and invisible characters from names and paths, so a report handed to an agent cannot carry an injection back to it. The agent gets rule IDs, fixed rule wording, file and line, verdict and fix summary; the full report is written to disk for a person.
+`--agent-safe` (always on in `agentguard serve`) withholds snippets, excerpts and decoded payloads and strips control and invisible characters from names and paths, so a report handed to an agent cannot carry an injection back to it. The agent gets rule IDs, fixed rule wording, file and line, verdict and fix summary; the full report is written to disk for a person.
 
 ## Determinism
 

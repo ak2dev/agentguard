@@ -22,7 +22,7 @@ from ..models.enums import ArtifactRole, EvidenceKind, Severity
 from ..parsers import parse_json, parse_toml
 from ..textutil import TIMEOUT
 from .base import Context
-from .config_units import locate_value
+from .config_units import locate_key, locate_value
 from .heuristics import CREDENTIAL_PATH, ENV_DUMP
 from .settings import _DYN_EXEC, _NET
 
@@ -153,7 +153,7 @@ class WorkspaceAnalyzer:
         elif text:
             span = locate_value(doc, keys, text)
         else:
-            span = span_of(doc.text, *[k for k in keys if not k.isdigit()][-2:], path=doc.path)
+            span = locate_key(doc, keys)
         shown = f"{keys[-1]}: {json.dumps(value, ensure_ascii=False)[:200]}" if value is not None else ".".join(keys)
         self.ctx.emit(rule, component_ids=self._cid(doc.path), span=span, snippet=shown[:300], kind=EvidenceKind.config,
                       match=f"{doc.path}:{'.'.join(keys)}={str(value)[:80]}", detail=f"key: {'.'.join(keys)}", message=message,

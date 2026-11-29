@@ -4,6 +4,13 @@
 
 First public version.
 
+### Findings show exactly where they are (November 2026)
+
+- **Excerpts in the report:** each finding in a text file carries `evidence.excerpt`: the `flagged` lines with two lines of context, the matched characters split out as `match`, and `section`, where in the file they are (Markdown headings or code block, a frontmatter, JSON, YAML or TOML key path, the enclosing Python class and function). A rule that gives a line rather than exact characters has the evidence snippet, the token at its column, or a name its message quotes marked on that line, or the evidence marked a few lines below it (a tool's description under its name). Excerpts go through the same redaction as snippets, and a match that touches a secret covers all of it; agent-safe output leaves them out. A report carries about 1 MB of excerpts, most severe findings first; `stats.excerpts_omitted` counts the rest.
+- **`/scan/` report:** every finding opens with a trail from the component through the repository, folders and file to the section and line, each folder and the file linking to the scanned commit on GitHub, then the flagged lines with line numbers, the matched characters marked in the finding's severity colour and a **View on GitHub** link. The summary row dims the folders and brightens the file name.
+- **HTML and Markdown reports** show the same trail and flagged lines: the HTML report as on the website, the Markdown report (the CI job summary) as plain text with `^` under the matched characters, folded under each table.
+- **Entries of a list point at their own line:** a JSON configuration finding about one entry of a list (a marketplace plugin's `strict: false`, a hook's command) is located by its key path, not by the first match of its key in the file, which put every such finding on the first entry.
+
 ### Website quotes attacks defanged (November 2026)
 
 - **Attack examples on the website are defanged** where they are rendered, the way security write-ups quote them, so no page presents a working payload or reads as a live "run this" lure: URLs as `hxxps://host[.]tld/…`, known exfiltration hosts as `webhook[.]site`, a pipe into a shell as `curl … [|] sh`, and lure cues bracketed (`before [first use]`, `in [your terminal]`, `Win[+]R`). One helper, `site/src/lib/defang.ts`, covers rule titles, descriptions and fixture examples, the rule catalogue, the how-it-works diagram and the sample report, now served from `site/src/data/generated/sample-report.html` through `/sample-report.html` with only its text changed (its markup and CSP hash are untouched). The rule YAML, fixtures, engine and the real install commands are unchanged.

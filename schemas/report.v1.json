@@ -714,9 +714,101 @@
           },
           "title": "Items",
           "type": "array"
+        },
+        "excerpt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Excerpt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "EvidenceSummary",
+      "type": "object"
+    },
+    "Excerpt": {
+      "description": "The lines of the file a finding points at, with a little context, as a reader needs\nthem to see exactly where the finding is.",
+      "properties": {
+        "section": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Section",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/ExcerptLine"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "omitted": {
+          "default": 0,
+          "title": "Omitted",
+          "type": "integer"
+        }
+      },
+      "title": "Excerpt",
+      "type": "object"
+    },
+    "ExcerptLine": {
+      "description": "One line of an excerpt. A line the match is on is split in three: the text before the\nmatch (``text``), the matched characters (``match``) and the rest of the line (``after``).\nOther lines carry only ``text``. Each part is redacted on its own, so no index arithmetic\nis needed to show the match, and a secret is never split between two parts.",
+      "properties": {
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "flagged": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flagged"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "ExcerptLine",
       "type": "object"
     },
     "Finding": {
@@ -1511,6 +1603,11 @@
           },
           "title": "Limit Events",
           "type": "array"
+        },
+        "excerpts_omitted": {
+          "default": 0,
+          "title": "Excerpts Omitted",
+          "type": "integer"
         }
       },
       "title": "ReportStats",
