@@ -16,8 +16,8 @@ const lanes = [
     tab: "BROWSER · /SCAN",
     in: { eyebrow: "Input", name: "Paste or drop", role: "text, folders, .zip" },
     host: { eyebrow: "Host", name: "Web Worker", role: "Pyodide, zero requests" },
-    out: { eyebrow: "Output", name: "Report on the page", role: "never uploaded" },
-    narrow: { name: "Web Worker (Pyodide)", role: "paste or drop → report, no upload" },
+    out: { eyebrow: "Output", name: "Report on the page", role: "saved only if you ask" },
+    narrow: { name: "Web Worker (Pyodide)", role: "paste or drop → report on the page" },
   },
   {
     tab: "AGENT GUARD WEB SERVER",
@@ -60,7 +60,7 @@ const NH = ny(lanes.length - 1) + nh;
 <Figure id="architecture" title="One engine, three hosts"
   note="Each host handles its own input and output and runs the same pure core: a file tree in, a report out. schemas/report.v1.json is the only contract between the engine and every interface.">
   <svg class="v-wide xl" viewBox={`0 0 ${W} ${WH}`} role="img" aria-labelledby="architecture-w-d">
-    <desc id="architecture-w-d">Three hosts run the same engine. CLI and GitHub Action: a machine or repository goes into agentguard, then the engine, then terminal or SARIF output. Browser: pasted or dropped input goes into a Web Worker running Pyodide, then the engine, then a report on the page that is never uploaded. Web server: the dispatcher pins a link and fetches it through an allowlist, a scanner container with no network runs the engine, and the report is stored with a permalink. The engine holds the rule pack, analyzers, correlation, scoring and renderers.</desc>
+    <desc id="architecture-w-d">Three hosts run the same engine. CLI and GitHub Action: a machine or repository goes into agentguard, then the engine, then terminal or SARIF output. Browser: pasted or dropped input goes into a Web Worker running Pyodide, then the engine, then a report on the page, which leaves the device only if a signed-in user saves it to My scans. Web server: the dispatcher pins a link and fetches it through an allowlist, a scanner container with no network runs the engine, and the report is stored with a permalink. The engine holds the rule pack, analyzers, correlation, scoring and renderers.</desc>
     {lanes.map((l, i) => {
       const y = frameY(i), tabW = Math.ceil(monoW(l.tab)) + 16;
       return (
@@ -88,7 +88,7 @@ const NH = ny(lanes.length - 1) + nh;
     </g>
   </svg>
   <svg class="v-narrow xl" viewBox={`0 0 ${NW} ${NH}`} role="img" aria-labelledby="architecture-n-d">
-    <desc id="architecture-n-d">The engine (rule pack, analyzers, scoring) runs inside three hosts: agentguard, from a machine or repository to the terminal or SARIF; a Web Worker running Pyodide, from pasted or dropped input to a report that is never uploaded; and a scanner container on the web server, from a pinned link to a stored report.</desc>
+    <desc id="architecture-n-d">The engine (rule pack, analyzers, scoring) runs inside three hosts: agentguard, from a machine or repository to the terminal or SARIF; a Web Worker running Pyodide, from pasted or dropped input to a report on the page, saved only if a signed-in user asks; and a scanner container on the web server, from a pinned link to a stored report.</desc>
     <Node x={0} y={0} w={NW} h={nh} eyebrow={engine.eyebrow} name={engine.name} role="rule pack · analyzers · scoring" tone="solid" />
     <path class="wire" d={`M12,${nh + 2}V${ny(lanes.length - 1) + nh / 2}`} />
     {lanes.map((l, i) => (
