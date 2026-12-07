@@ -25,7 +25,7 @@ from ..models import Span
 from ..models.enums import ArtifactRole, Confidence, EvidenceKind, Severity
 from ..redact import redact_value
 from ..secrets import find_secrets, is_placeholder, shannon_entropy
-from ..textutil import TIMEOUT, sha256_hex
+from ..textutil import TIMEOUT, note_timeout, sha256_hex
 from .base import Context
 
 _F = regex.IGNORECASE
@@ -65,6 +65,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -142,6 +143,7 @@ class ShippedContentAnalyzer:
             try:
                 matches = list(_CLIENT_SECRET.finditer(at.text, timeout=TIMEOUT))
             except TimeoutError:
+                note_timeout()
                 continue
             for m in matches:
                 value = m.group("value")
@@ -292,6 +294,7 @@ class ShippedContentAnalyzer:
         try:
             spans = list(_INLINE_CODE.finditer(at.text, timeout=TIMEOUT))
         except TimeoutError:
+            note_timeout()
             return
         for cm in spans:
             if at.in_code(cm.start()):

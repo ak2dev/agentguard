@@ -23,7 +23,7 @@ from ..artifacts import EXECUTABLE_KINDS, binary_kind
 from ..models import Component, Span
 from ..models.enums import ArtifactRole, CapLabel, ComponentKind, EvidenceKind, Severity
 from ..parsers import parse_json, parse_toml
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .system import submodules
 
@@ -226,6 +226,7 @@ class DependencyAnalyzer:
         try:
             urls = [m.group(1) for m in regex.finditer(pattern, text, timeout=TIMEOUT)]
         except TimeoutError:
+            note_timeout()
             return
         self._urls(path, comp, text, [("", u, "") for u in urls[:50_000]], registries, eco)
 
@@ -397,6 +398,7 @@ class DependencyAnalyzer:
                 try:
                     hits = list(_DOC_URL.finditer(unit.norm.text, timeout=TIMEOUT))
                 except TimeoutError:
+                    note_timeout()
                     continue
                 for m in hits:
                     url = m.group(1).rstrip(".,;:")
@@ -630,6 +632,7 @@ class HygieneAnalyzer:
             try:
                 links = list(_MD_LINK.finditer(at.text, timeout=TIMEOUT))
             except TimeoutError:
+                note_timeout()
                 continue
             for m in links:
                 target = m.group(1)
@@ -654,6 +657,7 @@ class HygieneAnalyzer:
                 try:
                     hits = list(_UNVERSIONED.finditer(block, timeout=TIMEOUT))
                 except TimeoutError:
+                    note_timeout()
                     continue
                 for m in hits:
                     if done >= 3:

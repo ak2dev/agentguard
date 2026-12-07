@@ -64,6 +64,11 @@ def main() -> int:
     from .io import guard
 
     guard.install()
+    # Load the engine and its rule pack before the job arrives: a container started ahead of its
+    # job (Agent Guard Web's warm pool) is then ready the moment the input comes in.
+    from . import webscan
+
+    webscan.engine_info()
     code, out = run(sys.stdin.buffer)
     sys.stdout.write(out)
     sys.stdout.flush()

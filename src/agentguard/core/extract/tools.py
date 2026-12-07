@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import regex
 
 from ..models import Span, ToolDef
-from ..textutil import TIMEOUT, LineIndex
+from ..textutil import TIMEOUT, LineIndex, note_timeout
 
 MAX_SOURCE_FOR_AST = 1_000_000
 
@@ -195,6 +195,7 @@ def extract_js(path: str, text: str) -> list[ExtractedTool]:
     try:
         calls = list(_TOOL_CALL.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         calls = []
     for m in calls:
         name = _first(m, (1, 2, 3))
@@ -224,6 +225,7 @@ def extract_js(path: str, text: str) -> list[ExtractedTool]:
         try:
             objs = list(_OBJ_TOOL.finditer(text, timeout=TIMEOUT))
         except TimeoutError:
+            note_timeout()
             objs = []
         for m in objs:
             name = _first(m, (1, 2, 3))

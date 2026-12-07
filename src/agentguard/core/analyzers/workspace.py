@@ -20,7 +20,7 @@ from ..inventory_surfaces import Doc, span_of
 from ..models import Span
 from ..models.enums import ArtifactRole, EvidenceKind, Severity
 from ..parsers import parse_json, parse_toml
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .config_units import locate_key, locate_value
 from .heuristics import CREDENTIAL_PATH, ENV_DUMP
@@ -75,6 +75,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 

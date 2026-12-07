@@ -21,7 +21,7 @@ browser ──POST /api/scans──▶ API ──queue──▶ dispatcher ─�
 | API (`agentguard_web.api`) | none of its own | Validates input (`agentguard.core.inputs.parse`), rate-limits per client (salted hash, no raw IPs stored), caps the queue, streams progress (SSE), serves reports and downloads (JSON, SARIF, HTML, Markdown, CycloneDX) and drift against the previous scan. |
 | Dispatcher (`agentguard_web.dispatcher`) | the only egress, through the fetcher | Resolves inputs (`resolve.py`), checks the cache, downloads (`fetch.py`), starts one sandbox per job, validates and stores the report. |
 | Fetcher (`fetch.py`) | allowlist only: `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com`, `gist.githubusercontent.com`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`, `registry.modelcontextprotocol.io` | `SafeHttpClient` underneath: HTTPS only, DNS pinned, private and metadata ranges blocked, redirects re-validated, credentials never forwarded across hosts, size and time caps. Verifies the registry's published SHA-512 / SHA-256. Never clones, installs or executes; never parses the archive. |
-| Scanner sandbox (`sandbox.py`, `web/docker/scanner.Dockerfile`) | **none** | `python -m agentguard.sandbox_entry`: reads the job spec and archive from stdin, scans with the pure engine (archive limits, link and path-escape rejection, process-creation guard), writes the report to stdout. Created, started and always force-removed per job. |
+| Scanner sandbox (`sandbox.py`, `web/docker/scanner.Dockerfile`) | **none** | `python -m agentguard.sandbox_entry`: reads the job spec and archive from stdin, scans with the pure engine (archive limits, link and path-escape rejection, process-creation guard), writes the report to stdout. One container per job, always force-removed after it; the dispatcher starts the next one before its job arrives (`WARM_SANDBOXES`), so it has loaded the engine by then. |
 
 What is resolved to what:
 
@@ -89,6 +89,7 @@ Tests: `cd web && uv run pytest` (no network, no Docker); `AGW_DOCKER_TESTS=1 uv
 | `TRUST_PROXY` | off | use `X-Forwarded-For` only behind a trusted proxy |
 | `RATE_PER_MINUTE` / `RATE_PER_DAY` / `QUEUE_CAP` | 6 / 60 / 50 | abuse and cost limits |
 | `MAX_ARCHIVE_BYTES` / `JOB_TIMEOUT_S` / `WORKERS` | 50 MB / 120 / 2 | |
+| `WARM_SANDBOXES` | 1 | scanner containers the dispatcher starts before their jobs, so start-up and loading the engine (about 1 s) are not part of a scan; each still serves one job and is removed after it; `0` turns this off |
 | `RETENTION_DAYS` | 90 | `agentguard-web prune` deletes older reports (and their maintainer responses) |
 | `SECRET` | random per process | signs proof-of-work challenges; required (32+ characters, shared by all API processes) in production |
 | `POW_DIFFICULTY` | 18 | leading zero bits (~0.3–1 s in a browser); `0` turns the check off; at least 12 in production |

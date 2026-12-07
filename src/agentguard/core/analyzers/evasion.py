@@ -18,7 +18,7 @@ import regex
 from ..models import Span
 from ..models.enums import ArtifactRole, EvidenceKind
 from ..scriptshape import RUN_AS_SCRIPT, script_shape
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import EXECUTABLE_COMMANDS, search, word_count
 
@@ -39,6 +39,7 @@ def _finditer(rx: regex.Pattern[str], text: str) -> list[regex.Match[str]]:
     try:
         return list(rx.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 

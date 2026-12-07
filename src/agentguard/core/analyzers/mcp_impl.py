@@ -25,7 +25,7 @@ import regex
 from ..artifacts import ArtifactText
 from ..models import Span
 from ..models.enums import EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .code import _block, _call_args, _is_comment, _line_of
 from .connectors import _DESTRUCTIVE, _READ_ONLY_NAME, DIRECTIVE
@@ -110,6 +110,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -117,6 +118,7 @@ def _finditer(rx: regex.Pattern[str], text: str) -> list[regex.Match[str]]:
     try:
         return list(rx.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 

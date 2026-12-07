@@ -25,7 +25,7 @@ from ..lock import lock_key, tool_hash
 from ..mcp_config import package_arg, split_package_spec
 from ..models import Component, RemoteProbe, Span, ToolDef
 from ..models.enums import EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import damerau_levenshtein
 from .network_rules import _server_component
@@ -62,6 +62,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 

@@ -20,7 +20,7 @@ from ..discover import AGENT_CI_MARKERS
 from ..inventory_surfaces import Doc
 from ..models import Span
 from ..models.enums import EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .settings import _DYN_EXEC, _NET
 
@@ -87,6 +87,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 

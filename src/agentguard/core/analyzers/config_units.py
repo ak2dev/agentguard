@@ -31,7 +31,7 @@ from ..jsonpos import member
 from ..mcp_config import SERVER_MAP_KEYS
 from ..models import Span
 from ..normalize.unicode import normalize
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 
 # Keys whose value is a command line, wherever they appear in an agent or editor configuration.
@@ -215,6 +215,7 @@ def dockerfile_commands(path: str, text: str, comp_id: str) -> list[ConfigComman
     try:
         heads = list(_DOCKER_INSTR.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return out
     for m in heads[:300]:
         end = m.end()

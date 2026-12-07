@@ -4,6 +4,13 @@
 
 First public version.
 
+### Faster scans, same findings (December 2026)
+
+- **Scans are two to four times faster, with byte-identical reports:** scanning `anthropics/skills` (468 files) went from 164 s to 44 s in the browser and from 104 s to 48 s natively. A pattern rule that opens with a lookbehind (32 of them, the slowest) is skipped on a text where the rest of it matches nothing, since every match needs that rest; a text that several files share (a file vendored into several skills) is searched once per pattern; regexes used on every line and word are compiled once; the Unicode and line-index loops skip plain ASCII; the percent and `\x` decoders run only on text with a `%` or `\x`. Reports before and after were compared byte for byte on the benchmark corpus (quick and standard profiles), every rule fixture and three public repositories.
+- **A pattern search that reaches its 0.5 s time limit is reported** as a `regex_timeout` limit event under "What was not scanned", with the file and the analyzer, instead of its matches going missing silently. Slower devices hit the limit more often, so this matters most in the browser.
+- **`/scan/` fetches 48 files at a time** from GitHub instead of 12 (files GitHub's CDN has not cached are latency-bound: 468 took 5 s instead of 15 s), and for a link to a whole repository it looks up the default branch, its commit and the file listing while the engine is still loading. The engine still parses the link and decides what is fetched and scanned.
+- **Agent Guard Web starts the next scanner container before its job** (`AGW_WARM_SANDBOXES`, default 1): the container has the same isolation, loads the engine while it waits, serves exactly one job and is removed after it. A small scan's sandbox time went from 1.8 s to 0.7 s.
+
 ### Findings show exactly where they are (November 2026)
 
 - **Excerpts in the report:** each finding in a text file carries `evidence.excerpt`: the `flagged` lines with two lines of context, the matched characters split out as `match`, and `section`, where in the file they are (Markdown headings or code block, a frontmatter, JSON, YAML or TOML key path, the enclosing Python class and function). A rule that gives a line rather than exact characters has the evidence snippet, the token at its column, or a name its message quotes marked on that line, or the evidence marked a few lines below it (a tool's description under its name). Excerpts go through the same redaction as snippets, and a match that touches a secret covers all of it; agent-safe output leaves them out. A report carries about 1 MB of excerpts, most severe findings first; `stats.excerpts_omitted` counts the rest.

@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 
 import regex
 
+from .textutil import note_timeout
+
 MAX_INFLATE = 8_000_000
 MAX_STREAMS = 400
 _PRINTABLE = regex.compile(rb"[\x20-\x7e]{8,}")
@@ -625,7 +627,7 @@ def html_scan(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
             if len(scripts) >= 20:
                 break
     except TimeoutError:
-        pass
+        note_timeout()
     return hidden, scripts
 
 

@@ -23,7 +23,7 @@ from ..inventory_surfaces import Doc, span_of
 from ..models import Span
 from ..models.enums import ArtifactRole, CapLabel, EvidenceKind, Severity
 from ..secrets import find_secrets, is_placeholder
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .config_units import ConfigCommand, locate_key, locate_value
 from .heuristics import CREDENTIAL_PATH, EGRESS_CODE, ENV_DUMP, EXEC_CODE, NETWORK_FETCH, TOKEN_ENV, search
@@ -1006,6 +1006,7 @@ def _broad_allow(rule_text: str) -> str:
         if regex.fullmatch(r"(?i)(?:Write|Edit|MultiEdit)", r):
             return "it allows every file edit"
     except TimeoutError:
+        note_timeout()
         return ""
     return ""
 

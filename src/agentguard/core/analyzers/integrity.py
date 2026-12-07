@@ -31,7 +31,7 @@ from ..models import Span
 from ..models.enums import ArtifactRole, ComponentKind, EvidenceKind, Severity
 from ..normalize.unicode import _CONFUSABLES
 from ..scriptshape import DATA_ONLY_EXT, program_language
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import AGENT_DIRECTED, search, word_count
 from .skill import PLATFORM_FIELDS, SPEC_FIELDS
@@ -119,6 +119,7 @@ def _search(rx: regex.Pattern[str], text: str, pos: int = 0) -> regex.Match[str]
     try:
         return rx.search(text, pos, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -126,6 +127,7 @@ def _finditer(rx: regex.Pattern[str], text: str) -> list[regex.Match[str]]:
     try:
         return list(rx.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 

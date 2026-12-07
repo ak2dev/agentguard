@@ -21,7 +21,7 @@ from ..models import Span
 from ..models.enums import ComponentKind, EvidenceKind, Severity
 from ..normalize.unicode import _CONFUSABLES
 from ..parsers import parse_json
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .skill import _fm_span
 
@@ -49,6 +49,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 

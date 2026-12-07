@@ -5,9 +5,60 @@ from __future__ import annotations
 import bisect
 import hashlib
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 # Per-regex-call timeout in seconds (the `regex` module supports this natively).
 TIMEOUT = 0.5
+
+# A pattern search that reaches TIMEOUT is abandoned, and whatever it would have matched is missing.
+# Every place that catches that TimeoutError calls note_timeout(); the engine lists what a scan collected
+# as limit events of kind "regex_timeout", so a slow device, or a file made slow to search on purpose,
+# never reduces what was checked without the report saying so.
+_TIMEOUTS: ContextVar[list[str] | None] = ContextVar("agentguard_regex_timeouts", default=None)
+
+
+def note_timeout(path: str = "") -> None:
+    """Record one pattern search that stopped at TIMEOUT; ``path`` is the file searched, when known."""
+    log = _TIMEOUTS.get()
+    if log is not None:
+        log.append(path)
+
+
+class TimeoutLog:
+    """The timeouts noted during one scan, counted by the stage they happened in and the file."""
+
+    def __init__(self) -> None:
+        self.pending: list[str] = []
+        self.counts: dict[tuple[str, str], int] = {}
+
+    def mark(self, stage: str) -> None:
+        """Attribute the timeouts noted since the previous mark to ``stage`` (an analyzer id)."""
+        for path in self.pending:
+            self.counts[(stage, path)] = self.counts.get((stage, path), 0) + 1
+        self.pending.clear()
+
+
+@contextmanager
+def collect_timeouts() -> Iterator[TimeoutLog]:
+    log = TimeoutLog()
+    token = _TIMEOUTS.set(log.pending)
+    try:
+        yield log
+    finally:
+        _TIMEOUTS.reset(token)
+
+
+def line_starts(text: str) -> list[int]:
+    """Offsets where each line of ``text`` starts: 0, then one past every newline."""
+    starts = [0]
+    find = text.find
+    i = find("\n")
+    while i >= 0:
+        starts.append(i + 1)
+        i = find("\n", i + 1)
+    return starts
 
 
 def sha256_hex(data: bytes | str) -> str:
@@ -24,10 +75,7 @@ class LineIndex:
     """Map string offsets to 1-based (line, column) pairs."""
 
     def __init__(self, text: str) -> None:
-        self._starts = [0]
-        for i, ch in enumerate(text):
-            if ch == "\n":
-                self._starts.append(i + 1)
+        self._starts = line_starts(text)
         self._len = len(text)
 
     def line_col(self, offset: int) -> tuple[int, int]:

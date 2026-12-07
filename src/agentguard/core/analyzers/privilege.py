@@ -24,7 +24,7 @@ import regex
 from ..artifacts import ArtifactText
 from ..models import Component, Span
 from ..models.enums import ArtifactRole, CapLabel, ComponentKind, Confidence, EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import EXEC_CODE, finditer, search
 from .skill import parse_allowed_tools
@@ -277,6 +277,7 @@ class PrivilegeAnalyzer:
             try:
                 related = regex.search(rf"(?i)(?:{words})", purpose + " " + body[:1500], timeout=TIMEOUT) is not None
             except TimeoutError:
+                note_timeout()
                 related = True
             if not related:
                 ctx.emit("AG-PRIV-005", component_ids=comp.id, span=span, snippet=name, kind=EvidenceKind.metadata, match=f"env:{name}",

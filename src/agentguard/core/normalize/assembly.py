@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import regex
 
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 _F = regex.IGNORECASE
 _MAX_LINE = 4000
@@ -87,6 +87,7 @@ def shell_values(text: str) -> dict[str, str]:
         for m in _ASSIGN.finditer(text, timeout=TIMEOUT):
             seen.setdefault(m.group(1), set()).add(m.group(3))
     except TimeoutError:
+        note_timeout()
         return {}
     values = {name: next(iter(vals)) for name, vals in seen.items() if len(vals) == 1}
     for _ in range(3):
@@ -244,6 +245,7 @@ def derived_lines(text: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
             if how and not _reveals(folded, raw) and not ("command-substitution" in how and _substituted_command(line)):
                 folded, how = line, ()
         except TimeoutError:
+            note_timeout()
             folded, how = line, ()
         if continued:
             how = (CONTINUATION, *how)

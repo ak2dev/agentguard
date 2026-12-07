@@ -244,6 +244,9 @@ function main(root) {
   }
 
   // Link
+  // A link scan starts by asking whether the server is there; ask as soon as the link form is used, so
+  // the answer is in when Scan is pressed. Paste and Files never ask.
+  $("link-form").addEventListener("focusin", () => { serverInfo(); });
   const linkInput = $("link");
   const qs = new URLSearchParams(location.search).get("url");
   if (qs) linkInput.value = qs.slice(0, 2048);

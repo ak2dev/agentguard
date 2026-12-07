@@ -18,7 +18,7 @@ from ..models import Component, PromptDef, ResourceDef, Span, ToolDef
 from ..models.enums import ArtifactRole, CapLabel, ComponentKind, Confidence, EvidenceKind, Severity, Transport
 from ..normalize.unicode import normalize
 from ..secrets import find_secrets, is_placeholder, shannon_entropy
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import damerau_levenshtein, finditer, search
 
@@ -938,6 +938,7 @@ class McpClientAuthAnalyzer:
         try:
             text = _COMMENT_LINE.sub(lambda c: " " * len(c.group(0)), at.text, timeout=TIMEOUT)
         except TimeoutError:
+            note_timeout()
             return
 
         def emit(rid: str, m: regex.Match[str], key: str, message: str) -> None:

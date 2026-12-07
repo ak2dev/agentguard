@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import regex
 
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 _F = regex.IGNORECASE | regex.MULTILINE
 
@@ -118,6 +118,7 @@ def search(pattern: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return pattern.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -125,6 +126,7 @@ def finditer(pattern: regex.Pattern[str], text: str) -> list[regex.Match[str]]:
     try:
         return list(pattern.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 
