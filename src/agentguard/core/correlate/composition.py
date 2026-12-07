@@ -32,7 +32,7 @@ from ..artifacts import ArtifactText
 from ..inventory import Inventory, build_inventory
 from ..models import Component, Span
 from ..models.enums import ArtifactRole, CapLabel, ComponentKind, EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .flows import build_nodes
 
 _F = regex.IGNORECASE
@@ -91,6 +91,7 @@ def _finditer(rx: regex.Pattern[str], text: str) -> list[regex.Match[str]]:
     try:
         return list(rx.finditer(text[:MAX_TEXT], timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 

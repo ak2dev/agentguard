@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+from collections import Counter
 from functools import lru_cache
 from typing import ClassVar
 
@@ -12,7 +13,7 @@ from ..artifacts import TextUnit
 from ..models import Detector, RegexMatch
 from ..models.rule import Downgrade
 from ..models.enums import Confidence, EvidenceKind
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, line_starts, note_timeout
 from .base import Context
 
 
@@ -22,12 +23,63 @@ def _compile(pattern: str, ignore_case: bool) -> regex.Pattern[str]:
     return regex.compile(pattern, flags)
 
 
-def _line_starts(text: str) -> list[int]:
-    starts = [0]
-    for i, ch in enumerate(text):
-        if ch == "\n":
-            starts.append(i + 1)
-    return starts
+_line_starts = line_starts
+_GLOBAL_FLAGS = regex.compile(r"\(\?[a-zA-Z]+\)")
+
+
+def lookbehind_rest(pattern: str) -> str | None:
+    """What follows a lookbehind ``(?<!…)`` or ``(?<=…)`` that a pattern starts with.
+
+    A lookbehind only adds a condition at the place a match starts, so every match of the pattern is
+    a match of the rest at the same place: where the rest matches nowhere in a text, the pattern does
+    not either. None when the pattern does not start with a lookbehind, or when the lookbehind holds
+    a capture group or a global flag (the rest could depend on them)."""
+    if not pattern.startswith(("(?<!", "(?<=")):
+        return None
+    depth, i, in_class, n = 0, 0, False, len(pattern)
+    while i < n:
+        c = pattern[i]
+        if c == "\\":
+            i += 2
+            continue
+        if in_class:
+            if c == "]":
+                in_class = False
+        elif c == "[":
+            in_class = True
+            if pattern.startswith("^", i + 1):
+                i += 1
+            if pattern.startswith("]", i + 1):
+                i += 1
+        elif c == "(":
+            if not pattern.startswith("?", i + 1) or pattern.startswith(("?P<", "?'"), i + 1) or (
+                    pattern.startswith("?<", i + 1) and not pattern.startswith(("?<!", "?<="), i + 1)):
+                return None   # a capture group
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                rest = pattern[i + 1:]
+                if not rest or _GLOBAL_FLAGS.search(pattern[:i + 1]):
+                    return None
+                return rest
+        i += 1
+    return None
+
+
+@lru_cache(maxsize=4096)
+def _prefilter(pattern: str, ignore_case: bool) -> regex.Pattern[str] | None:
+    """The compiled rest of a pattern that starts with a lookbehind (see lookbehind_rest), or None.
+
+    Searching it first is much cheaper than the pattern itself, whose lookbehind is tried at every
+    character of the text before anything else."""
+    rest = lookbehind_rest(pattern)
+    if rest is None:
+        return None
+    try:
+        return _compile(rest, ignore_case)
+    except regex.error:
+        return None
 
 
 def _window(text: str, starts: list[int], start: int, end: int, lines: int) -> str:
@@ -101,6 +153,7 @@ def _downgrade(ctx: Context, m: RegexMatch, unit: TextUnit, text: str, starts: l
                 if not desc or not any(_compile(p, True).search(desc, timeout=TIMEOUT) for p in dg.declared):
                     continue
             except TimeoutError:
+                note_timeout(unit.path)
                 continue
         if dg.quoted:
             ls = starts[bisect.bisect_right(starts, s) - 1]
@@ -114,6 +167,7 @@ def _downgrade(ctx: Context, m: RegexMatch, unit: TextUnit, text: str, starts: l
                 if not any(_compile(p, m.ignore_case).search(win, timeout=TIMEOUT) for p in dg.patterns):
                     continue
             except TimeoutError:
+                note_timeout(unit.path)
                 continue
         return dg
     return None
@@ -141,8 +195,16 @@ def _path_ok(m: RegexMatch, path: str) -> bool:
         if m.not_paths and any(_compile(p, True).search(path, timeout=TIMEOUT) for p in m.not_paths):
             return False
     except TimeoutError:
+        note_timeout(path)
         return False
     return True
+
+
+def _may_match(rest: regex.Pattern[str], text: str) -> bool:
+    try:
+        return rest.search(text, timeout=TIMEOUT) is not None
+    except TimeoutError:
+        return True   # cannot tell: the pattern itself is searched
 
 
 def units_for(ctx: Context) -> list[TextUnit]:
@@ -162,6 +224,10 @@ class RegexRuleAnalyzer:
         rules = [d for d in ctx.pack.detectors.values() if isinstance(d.match, RegexMatch) and ctx.rule_enabled(d.key)]
         units = units_for(ctx)
         max_len = ctx.options.limits.max_line_length_for_regex
+        # A text that several units carry (the same file vendored in several places) is searched once
+        # per pattern; each unit still gets its own findings from the shared matches.
+        self._shared = {text for text, n in Counter(u.norm.text for u in units).items() if n > 1}
+        self._matches_of: dict[tuple[str, bool, str], list[regex.Match[str]]] = {}
         for unit in units:
             text = unit.norm.text
             if not text.strip():
@@ -178,6 +244,22 @@ class RegexRuleAnalyzer:
                 starts = starts or _line_starts(text)
                 self._eval(ctx, rule, m, unit, text, starts, max_len)
 
+    def _matches(self, pattern: str, ignore_case: bool, text: str) -> list[regex.Match[str]]:
+        """Every match of one rule pattern in ``text``, exactly as ``finditer`` gives them.
+        Raises TimeoutError when the pattern search reaches TIMEOUT."""
+        shared = text in self._shared
+        if shared:
+            known = self._matches_of.get((pattern, ignore_case, text))
+            if known is not None:
+                return known
+        hits: list[regex.Match[str]] = []
+        rest = _prefilter(pattern, ignore_case)
+        if rest is None or _may_match(rest, text):
+            hits = list(_compile(pattern, ignore_case).finditer(text, timeout=TIMEOUT))
+        if shared:
+            self._matches_of[(pattern, ignore_case, text)] = hits
+        return hits
+
     def _eval(self, ctx: Context, rule: Detector, m: RegexMatch, unit: TextUnit, text: str, starts: list[int], max_len: int) -> None:
         at = ctx.inventory.texts.get(unit.path)
         seen_lines: set[int] = set()
@@ -185,10 +267,10 @@ class RegexRuleAnalyzer:
         skip_comments = (unit.scope in ("code", "resolved")
                          and not (m.comments if m.comments is not None else rule.family not in BEHAVIOUR_FAMILIES))
         for pattern in m.patterns:
-            rx = _compile(pattern, m.ignore_case)
             try:
-                hits = list(rx.finditer(text, timeout=TIMEOUT))
+                hits = self._matches(pattern, m.ignore_case, text)
             except TimeoutError:
+                note_timeout(unit.path)
                 continue
             for hit in hits:
                 s, e = hit.span()
@@ -217,6 +299,7 @@ class RegexRuleAnalyzer:
                         if m.unless and any(_compile(p, m.ignore_case).search(win, timeout=TIMEOUT) for p in m.unless):
                             continue
                     except TimeoutError:
+                        note_timeout(unit.path)
                         continue
                 confidence = rule.confidence
                 if m.lower_confidence_in_code and at is not None and abs_off is not None and unit.base is not None and at.in_code(abs_off):

@@ -11,7 +11,9 @@ import { loadPyodide } from "../pyodide/pyodide.mjs";
 
 const API = "https://api.github.com";
 const RAW = "https://raw.githubusercontent.com";
-const FETCH_CONCURRENCY = 12;
+// Files GitHub's CDN has not cached yet take ~0.4 s each, so a large repository is bound by
+// latency, not bandwidth: 48 at a time fetched 468 such files in 5 s, where 12 took 15 s.
+const FETCH_CONCURRENCY = 48;
 const REQUEST_TIMEOUT_MS = 20000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -83,14 +85,57 @@ async function request(url, accept) {
   return res;
 }
 
-async function api(path, accept = "application/vnd.github+json") {
+const JSON_ACCEPT = "application/vnd.github+json";
+const SHA_ACCEPT = "application/vnd.github.sha";
+
+async function apiNow(path, accept) {
   const res = await request(API + path, accept);
   if (res.status === 404 || res.status === 422 || res.status === 409) return null;
   if (!res.ok) throw new UserError(`GitHub returned HTTP ${res.status} for ${path.split("?")[0]}.`);
-  return accept === "application/vnd.github.sha" ? (await res.text()).trim() : res.json();
+  return accept === SHA_ACCEPT ? (await res.text()).trim() : res.json();
+}
+
+// Answers to GitHub API requests made while the engine was still loading (see prefetchRepo).
+const prefetched = new Map();
+
+async function api(path, accept = JSON_ACCEPT) {
+  const key = `${accept} ${path}`;
+  const early = prefetched.get(key);
+  if (early) {
+    prefetched.delete(key);
+    return early.catch(() => apiNow(path, accept));   // a failed early request is simply made again
+  }
+  return apiNow(path, accept);
 }
 
 const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
+
+// A link to a whole repository, in the only form the engine reads as "the default branch, all of it"
+// (inputs.py: owner and repository names; no .git, query, fragment or escapes, so no other reading).
+const BARE_REPO = /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100})\/?$/;
+
+// On a first scan the engine takes seconds to load. For a plain repository link, make the three
+// requests resolveGitHub will make (repository, its default branch's commit, the file listing) in the
+// meantime; resolveGitHub then gets the same answers through api(). The engine still parses the link
+// and decides what is scanned: an answer it does not ask for is never used.
+function prefetchRepo(url) {
+  const m = BARE_REPO.exec(url);
+  if (!m || m[2] === "." || m[2] === ".." || m[2].endsWith(".git")) return;
+  const repoPath = `/repos/${enc(m[1])}/${enc(m[2])}`;
+  const early = (path, accept) => {
+    const p = apiNow(path, accept);
+    p.catch(() => {});
+    prefetched.set(`${accept} ${path}`, p);
+    return p;
+  };
+  early(repoPath, JSON_ACCEPT).then((repo) => {
+    if (!repo?.default_branch) return;
+    return early(`${repoPath}/commits/${enc(repo.default_branch)}`, SHA_ACCEPT).then((sha) => {
+      if (sha && /^[0-9a-f]{40}$/.test(sha)) early(`${repoPath}/git/trees/${sha}?recursive=1`, JSON_ACCEPT);
+    });
+  }).catch(() => {});
+}
+
 const NOT_FOUND = "Not found on GitHub. Only public repositories can be scanned; check the owner, repository, branch and path.";
 
 async function resolveGitHub(id, gh) {
@@ -105,7 +150,7 @@ async function resolveGitHub(id, gh) {
   const trees = new Map();
   for (const c of candidates) {
     progress(id, "Resolving the commit", c.ref);
-    const sha = await api(`${repoPath}/commits/${enc(c.ref)}`, "application/vnd.github.sha");
+    const sha = await api(`${repoPath}/commits/${enc(c.ref)}`, SHA_ACCEPT);
     if (!sha || !/^[0-9a-f]{40}$/.test(sha)) continue;
     if (gh.mode === "blob" || gh.mode === "raw") {
       return { sha, path: c.path, entries: [{ path: c.path, type: "blob", mode: "100644", size: null }], truncated: false };
@@ -206,6 +251,10 @@ async function handle(msg) {
     // Every request this worker has made, from the browser's own resource timing (used by tests).
     return post({ id, type: "net-log", urls: performance.getEntriesByType("resource").map((e) => e.name) });
   }
+  if (type === "scan-link") {
+    prefetched.clear();                    // answers are only ever used by the scan that asked for them
+    if (!ws) prefetchRepo(msg.url);        // the engine is still loading: use the time
+  }
   const info = await ready(id, msg.engineSha);
   if (type === "init") return post({ id, type: "ready", info });
   if (type === "scan-text") {
@@ -228,12 +277,16 @@ async function handle(msg) {
     }
   }
   if (type === "scan-link") {
-    const parsed = JSON.parse(ws.parse_input(msg.url));
-    if (!parsed.ok) return post({ id, type: "error", message: parsed.reason, supported: parsed.supported });
-    if (!parsed.browser_supported) return post({ id, type: "error", message: parsed.note, supported: parsed.supported, kind: parsed.source.kind });
-    const got = await scanGitHub(id, parsed.github);
-    const report = runScan(id, got.files, got.source, got.events);
-    return post({ id, type: "result", report, meta: { ...got.meta, scan_ms: lastScanMs } });
+    try {
+      const parsed = JSON.parse(ws.parse_input(msg.url));
+      if (!parsed.ok) return post({ id, type: "error", message: parsed.reason, supported: parsed.supported });
+      if (!parsed.browser_supported) return post({ id, type: "error", message: parsed.note, supported: parsed.supported, kind: parsed.source.kind });
+      const got = await scanGitHub(id, parsed.github);
+      const report = runScan(id, got.files, got.source, got.events);
+      return post({ id, type: "result", report, meta: { ...got.meta, scan_ms: lastScanMs } });
+    } finally {
+      prefetched.clear();
+    }
   }
   if (type === "render") return post({ id, type: "rendered", format: msg.format, text: ws.render_last(msg.format) });
   throw new Error(`unknown request ${type}`);

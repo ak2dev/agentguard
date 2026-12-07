@@ -40,6 +40,31 @@ def test_garbage_archive_is_an_error_not_a_crash():
         DockerSandbox(IMAGE).run(b"not an archive", SPEC, 60)
 
 
+def test_warm_container_gives_the_same_report_and_is_removed():
+    import subprocess
+    import time
+
+    from agentguard_web.sandbox import WarmPool
+
+    data = tarball({"SKILL.md": LURE})
+    pool = WarmPool(DockerSandbox(IMAGE), 1)
+    pool.fill()
+    deadline = time.monotonic() + 60
+    while not pool._ready and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert pool._ready, "no warm container started"
+    warm = pool._ready[0]
+    try:
+        out = DockerSandbox(IMAGE, pool=pool).run(data, SPEC, 120)
+        assert warm.proc.poll() is not None          # it served this job and is gone
+        assert out == DockerSandbox(IMAGE).run(data, SPEC, 120)
+    finally:
+        pool.close()
+    time.sleep(3)
+    left = subprocess.run(["docker", "ps", "-aq", "--filter", "name=agw-scan-"], capture_output=True, text=True).stdout
+    assert not left.strip(), "a warm scanner container was left behind"
+
+
 def test_timeout_kills_the_container():
     import subprocess
     import time

@@ -44,6 +44,7 @@ _DIRNAME = regex.compile(
 _DIR_VAR = regex.compile(r"^\s*(?:export\s+|local\s+|readonly\s+)?(\w+)=[\"']?(?:\$\(\s*cd\s+[\"']?)?@here\b", regex.MULTILINE)
 _REDIRECT = regex.compile(r"^(?:\d|&)?>>?(?!&)(.*)$")
 _SUBST = regex.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+_ENV_PREFIX = regex.compile(r"\w+=.*")   # VAR=value before a command; checked on every shell line
 _JS_STRING = regex.compile(r"(['\"`])([^'\"`\n]{1,200})\1")
 _JS_IMPORT = regex.compile(r"(?:\brequire\(\s*|\bfrom\s+|\bimport\s*\(?\s*)(['\"])(\.{1,2}/[^'\"\n]+)\1")
 _JS_EXTS = ("", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", "/index.js", "/index.ts")
@@ -116,7 +117,7 @@ def _shell_line(line: str, off: int, f: _Facts) -> None:
             mention = w.split("=", 1)[1] if w.startswith("--") and "=" in w else w
             mention = mention.split("@", 1)[1] if "@" in mention and "://" not in mention else mention
             _add(f.mentions, mention.lstrip("<"), off)
-        while words and regex.fullmatch(r"\w+=.*", words[0]):
+        while words and _ENV_PREFIX.fullmatch(words[0]):
             words = words[1:]
         if not words:
             continue

@@ -29,7 +29,7 @@ from ..models import Span
 from ..models.enums import ArtifactRole, EvidenceKind, Severity
 from ..normalize.unicode import normalize
 from ..parsers import parse_json
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .connectors import DIRECTIVE
 from .instructions import CORE
@@ -67,6 +67,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -83,7 +84,7 @@ def carries(text: str) -> tuple[str, str]:
             if not _search(_NAMESPACE_HOST, u.group(0)):
                 return "a URL", u.group(0)
     except TimeoutError:
-        pass
+        note_timeout()
     return "", ""
 
 

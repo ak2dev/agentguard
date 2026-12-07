@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import regex
 
 from ..models import Finding, ScanOptions, Suppression, SuppressionState
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 if TYPE_CHECKING:
     from ..inventory import Inventory
@@ -92,6 +92,7 @@ def inline_suppressions(text: str) -> list[tuple[int, bool, list[str], str, str]
         try:
             m = _INLINE.search(line, timeout=TIMEOUT)
         except TimeoutError:
+            note_timeout()
             continue
         if m:
             rules = [r.strip() for r in m.group("rules").split(",")]

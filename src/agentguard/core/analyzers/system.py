@@ -17,7 +17,7 @@ import regex
 from ..artifacts import binary_kind
 from ..models import LimitEvent, Span
 from ..models.enums import ArtifactRole, ComponentKind, EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 
 NOT_FETCHED_KINDS = ("submodule", "lfs_pointer", "not_fetched", "listing_truncated")
@@ -190,6 +190,7 @@ class CoverageAnalyzer:
                 if regex.search(r"\.(?:md|txt|rst)$", path, regex.IGNORECASE, timeout=TIMEOUT):
                     continue
             except TimeoutError:
+                note_timeout()
                 continue
             ctx.emit("AG-EVADE-006", component_ids=comp.id, span=Span(path=path), snippet=path, match=f"skipdir:{path}",
                      kind=EvidenceKind.loader, severity=Severity.medium if not (path in referenced or opaque) else None,

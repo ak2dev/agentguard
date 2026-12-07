@@ -27,7 +27,7 @@ from ..models import Span
 from ..models.enums import EvidenceKind, Severity
 from ..parsers import parse_json
 from ..secrets import is_placeholder
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .heuristics import damerau_levenshtein
 
@@ -122,6 +122,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 

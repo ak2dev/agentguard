@@ -64,7 +64,7 @@ from .policy.apply import apply_baseline, apply_inline_suppressions, apply_suppr
 from .redact import RedactedText
 from .rules.pack import RulePack
 from .scoring.aivss import DEFAULT_SCORER, Scorer
-from .textutil import sha256_hex, visible_escape
+from .textutil import TIMEOUT, TimeoutLog, collect_timeouts, sha256_hex, visible_escape
 from .tree import ArtifactTree
 
 ENGINE_VERSION = "0.2.0.dev0"
@@ -124,6 +124,12 @@ def _progress(options: ScanOptions, stage: str, done: int, total: int) -> None:
 
 def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack | None = None,
          scorer: Scorer | None = None) -> Report:
+    with collect_timeouts() as timeouts:
+        return _scan(tree, options, pack, scorer, timeouts)
+
+
+def _scan(tree: ArtifactTree, options: ScanOptions | None, pack: RulePack | None, scorer: Scorer | None,
+          timeouts: TimeoutLog) -> Report:
     started = time.perf_counter()
     options = options or ScanOptions()
     pack = pack or RulePack.default()
@@ -131,6 +137,7 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
     policy = options.effective_policy
 
     inv = build_inventory(tree, options.limits)
+    timeouts.mark("inventory")
     ctx = Context(inventory=inv, pack=pack, options=options)
     ctx.data["limit_events"] = list(tree.limit_events)
 
@@ -150,7 +157,9 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
         try:
             analyzer.run(ctx)
             runs.append(AnalyzerRun(id=analyzer_cls.id, status="ran"))
+            timeouts.mark(analyzer_cls.id)
         except Exception as exc:  # noqa: BLE001 — isolate analyzer failures; never fail open
+            timeouts.mark(analyzer_cls.id)
             runs.append(AnalyzerRun(id=analyzer_cls.id, status="errored", reason=f"{type(exc).__name__}: {str(exc)[:200]}"))
             ctx.current = "engine"
             ctx.allowed_rules = frozenset()
@@ -247,6 +256,9 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
                                     triage, commands)
     tier = max((a.risk_tier for a in artifacts), key=lambda t: t.rank, default=RiskTier.L0)
 
+    timeouts.mark("engine")
+    ctx.data["limit_events"].extend(_timeout_events(timeouts))  # type: ignore[union-attr]
+
     by_sev = Counter(f.severity.value for f in findings)
     by_cat = Counter(f.category.value for f in findings)
     stats = ReportStats(
@@ -296,6 +308,16 @@ def scan(tree: ArtifactTree, options: ScanOptions | None = None, pack: RulePack 
         generated_at=dt.datetime.now(dt.UTC).replace(microsecond=0) if options.include_timestamps else None,
     )
     return report
+
+
+def _timeout_events(timeouts: TimeoutLog) -> list[LimitEvent]:
+    """Pattern searches that stopped at the time limit, as limit events: what they would have matched was not checked."""
+    return [
+        LimitEvent(kind="regex_timeout", path=path or f"({stage})",
+                   detail=f"{n} pattern search{'' if n == 1 else 'es'} in {stage} stopped at the {TIMEOUT:g} s limit; "
+                          "what they would have matched was not checked")
+        for (stage, path), n in sorted(timeouts.counts.items())
+    ]
 
 
 def _skip_reason(analyzer_cls, options: ScanOptions) -> str:

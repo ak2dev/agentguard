@@ -35,6 +35,7 @@ class Settings:
     job_timeout_s: int = 120
     retention_days: int = 90
     workers: int = 2
+    warm_sandboxes: int = 1                 # scanner containers started ahead of their jobs (docker sandbox); 0 = off
     extra_allowed_hosts: tuple[str, ...] = field(default_factory=tuple)  # configured marketplaces
     secret: str = ""                        # signs proof-of-work challenges; required in production
     pow_difficulty: int = 18                # leading zero bits (~0.3–1 s in a browser); 0 turns it off
@@ -59,6 +60,7 @@ class Settings:
             job_timeout_s=_int("JOB_TIMEOUT_S", cls.job_timeout_s),
             retention_days=_int("RETENTION_DAYS", cls.retention_days),
             workers=_int("WORKERS", cls.workers),
+            warm_sandboxes=_int("WARM_SANDBOXES", cls.warm_sandboxes),
             extra_allowed_hosts=tuple(h for h in _env("EXTRA_ALLOWED_HOSTS").split(",") if h),
             secret=_env("SECRET", ""),
             pow_difficulty=_int("POW_DIFFICULTY", cls.pow_difficulty),

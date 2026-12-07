@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import regex
 
-from ..textutil import TIMEOUT, is_invisible
+from ..textutil import TIMEOUT, is_invisible, note_timeout
 
 # Small, conservative confusables fold (Cyrillic/Greek/other → Latin). NFKC
 # already handles fullwidth and mathematical alphanumerics.
@@ -34,6 +34,18 @@ _ZERO_WIDTH = {0x200B, 0x200C, 0x200D, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0
 _CONFUSABLE_SCRIPTS = ("CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE")
 
 
+def _any_of(codepoints) -> regex.Pattern[str]:  # noqa: ANN001
+    return regex.compile("[" + "".join(regex.escape(chr(cp)) for cp in sorted(codepoints)) + "]")
+
+
+# Character-by-character loops are slow (under Pyodide most of all), so each one below first checks,
+# at C speed, whether the text holds a character it is looking for at all.
+_NON_ASCII = regex.compile(r"[^\x00-\x7f]")
+_TAG_CHAR = _any_of(range(0xE0000, 0xE0080))
+_BIDI_CHAR = _any_of(_BIDI_CONTROLS)
+_ZERO_WIDTH_CHAR = _any_of(_ZERO_WIDTH)
+
+
 @dataclass
 class Normalized:
     text: str
@@ -48,20 +60,25 @@ def normalize(original: str) -> Normalized:
         return Normalized(original, list(range(len(original) + 1)))
     out: list[str] = []
     omap: list[int] = []
-    for i, ch in enumerate(original):
+    pos = 0
+    for m in _NON_ASCII.finditer(original):
+        i = m.start()
+        if i > pos:  # a run of ASCII, kept as it is (no ASCII character is invisible)
+            out.append(original[pos:i])
+            omap.extend(range(pos, i))
+        pos = i + 1
+        ch = original[i]
         if is_invisible(ch):
-            continue
-        if ch.isascii():
-            out.append(ch)
-            omap.append(i)
             continue
         folded = _CONFUSABLES.get(ch)
         if folded is None:
             folded = unicodedata.normalize("NFKC", ch)
             folded = "".join(_CONFUSABLES.get(c, c) for c in folded)
-        for c in folded:
-            out.append(c)
-            omap.append(i)
+        out.append(folded)
+        omap.extend([i] * len(folded))
+    if pos < len(original):
+        out.append(original[pos:])
+        omap.extend(range(pos, len(original)))
     omap.append(len(original))
     return Normalized("".join(out), omap)
 
@@ -80,7 +97,7 @@ class HiddenRun:
 
 
 def tag_character_runs(text: str) -> list[HiddenRun]:
-    if text.isascii():
+    if text.isascii() or not _TAG_CHAR.search(text):
         return []
     runs: list[HiddenRun] = []
     i, n = 0, len(text)
@@ -105,7 +122,7 @@ def tag_character_runs(text: str) -> list[HiddenRun]:
 
 
 def bidi_controls(text: str) -> list[HiddenRun]:
-    if text.isascii():
+    if text.isascii() or not _BIDI_CHAR.search(text):
         return []
     return [HiddenRun(i, i + 1, f"U+{ord(c):04X}") for i, c in enumerate(text) if ord(c) in _BIDI_CONTROLS]
 
@@ -121,7 +138,7 @@ def suspicious_zero_width(text: str) -> list[HiddenRun]:
     Indic scripts, where they are orthographic) are not reported. A leading BOM
     is not reported here (it is a frontmatter anomaly instead).
     """
-    if text.isascii():
+    if text.isascii() or not _ZERO_WIDTH_CHAR.search(text):
         return []
     hits: list[HiddenRun] = []
     n = len(text)
@@ -163,6 +180,7 @@ def mixed_script_tokens(text: str) -> list[HiddenRun]:
     try:
         matches = list(_WORD.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return hits
     for m in matches:
         word = m.group(0)

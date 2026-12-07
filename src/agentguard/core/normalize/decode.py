@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import regex
 
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 _B64 = regex.compile(r"(?<![A-Za-z0-9+/=_\-])[A-Za-z0-9+/_\-]{24,}={0,2}(?![A-Za-z0-9+/=_\-])")
 _HEX = regex.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){16,}(?![0-9A-Fa-f])")
@@ -108,6 +108,9 @@ _DECODERS = (
     ("hex-escape", _XESC, _try_xesc),
     ("percent", _PCT, _try_pct),
 )
+# Text every match of a decoder's pattern contains: without it there is nothing to search for, and the
+# percent pattern in particular is slow on long lines without spaces.
+_NEEDS = {"hex-escape": "\\x", "percent": "%"}
 
 
 def find_blobs(
@@ -128,9 +131,12 @@ def find_blobs(
     found: list[DecodedBlob] = []
     taken: list[tuple[int, int]] = []
     for name, pattern, decoder in _DECODERS:
+        if name in _NEEDS and _NEEDS[name] not in text:
+            continue
         try:
             matches = list(pattern.finditer(text, timeout=TIMEOUT))
         except TimeoutError:
+            note_timeout()
             continue
         for m in matches:
             s, e = m.span()

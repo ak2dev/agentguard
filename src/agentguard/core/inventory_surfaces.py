@@ -30,7 +30,7 @@ from .models.enums import ArtifactRole, ComponentKind
 from .parsers import parse_json, parse_toml, safe_load
 from .parsers.json5 import parse_json5
 from .scriptshape import RUN_AS_SCRIPT, is_script, language_of_run
-from .textutil import TIMEOUT
+from .textutil import TIMEOUT, note_timeout
 from .tree import ArtifactTree
 
 if TYPE_CHECKING:
@@ -126,6 +126,7 @@ def _plugin_surface(rel: str, agent: str) -> Surface | None:
                          "gemini.command": "command", "gemini.policy": "settings", "plugin.settings": "settings"}.get(sid, "plugin")
                 return Surface(sid, kind, role, agent, fmt, 1, group)
         except TimeoutError:
+            note_timeout()
             continue
     return None
 
@@ -351,6 +352,7 @@ def _link_references(inv: Inventory, tree: ArtifactTree, add_artifact: Callable[
             try:
                 imports = list(_IMPORT.finditer(at.text, body_start, timeout=TIMEOUT))
             except TimeoutError:
+                note_timeout()
                 imports = []
             for m in imports[:200]:
                 if at.in_code(m.start()):
@@ -376,6 +378,7 @@ def _link_references(inv: Inventory, tree: ArtifactTree, add_artifact: Callable[
             try:
                 hits = list(_PATH_TOKEN.finditer(text, timeout=TIMEOUT))
             except TimeoutError:
+                note_timeout()
                 continue
             for m in hits:
                 token = m.group(1)
@@ -398,6 +401,7 @@ def _link_references(inv: Inventory, tree: ArtifactTree, add_artifact: Callable[
             try:
                 runs = list(RUN_AS_SCRIPT.finditer(text, timeout=TIMEOUT))
             except TimeoutError:
+                note_timeout()
                 runs = []
             for m in runs[:40]:
                 token = m.group("file") or m.group("file2") or m.group("file3")

@@ -24,7 +24,7 @@ from ..artifacts import ArtifactText
 from ..models import Evidence
 from ..models.enums import ArtifactRole, ComponentKind, EvidenceKind, Severity
 from ..redact import RedactedText
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 
 RULE = "AG-EXEC-003"
@@ -38,6 +38,12 @@ _URL = regex.compile(r"https?://[^\s\"'`<>)]+", _F)
 _TOKEN = regex.compile(r'"[^"]*"|\'[^\']*\'|[^\s"\']+')
 # Command separators: && || ; | and a lone & (cmd.exe), but not 2>&1 or >&.
 _SPLIT = regex.compile(r"\s*(?:&&|\|\||;|\||(?<![<>&])&(?![>&]))\s*")
+# Matched against every token of every command line, so compiled once.
+_ENV_ASSIGN = regex.compile(r"\w+=\S*")
+_CURL_OUTPUT = regex.compile(r"-[a-zA-Z]*o")
+_CURL_REMOTE_NAME = regex.compile(r"-[a-zA-Z]*O[a-zA-Z]*")
+_WGET_OUTPUT_ATTACHED = regex.compile(r"-[a-zA-Z]*O(\S+)")
+_WGET_OUTPUT = regex.compile(r"-[a-zA-Z]*O")
 _PREFIXES = {"sudo", "nohup", "exec", "time", "doas", "call"}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "source", ".", "python", "python3", "node", "perl", "ruby", "deno", "bun"}
 _PS = {"powershell", "powershell.exe", "pwsh", "pwsh.exe"}
@@ -111,7 +117,7 @@ def shell_events(cmdline: str) -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
     for cmd in _SPLIT.split(cmdline):
         toks = _tokens(cmd)
-        while toks and (toks[0].lower() in _PREFIXES or regex.fullmatch(r"\w+=\S*", toks[0])):
+        while toks and (toks[0].lower() in _PREFIXES or _ENV_ASSIGN.fullmatch(toks[0])):
             toks = toks[1:]
         if not toks:
             continue
@@ -120,19 +126,19 @@ def shell_events(cmdline: str) -> list[tuple[str, str, str]]:
         if head in ("curl", "curl.exe") and url:
             dest = None
             for i, t in enumerate(toks):
-                if (t in ("-o", "--output") or regex.fullmatch(r"-[a-zA-Z]*o", t)) and i + 1 < len(toks):
+                if (t in ("-o", "--output") or _CURL_OUTPUT.fullmatch(t)) and i + 1 < len(toks):
                     dest = toks[i + 1]
                 elif t.startswith("--output="):
                     dest = t.split("=", 1)[1]
-            if dest is None and any(t in ("-O", "--remote-name") or regex.fullmatch(r"-[a-zA-Z]*O[a-zA-Z]*", t) for t in toks):
+            if dest is None and any(t in ("-O", "--remote-name") or _CURL_REMOTE_NAME.fullmatch(t) for t in toks):
                 dest = _basename_of(url)
             if dest:
                 out.append(("download", dest, url))
         elif head in ("wget", "wget.exe") and url:
             dest = None
             for i, t in enumerate(toks):
-                attached = regex.fullmatch(r"-[a-zA-Z]*O(\S+)", t)
-                if (t in ("-O", "--output-document") or regex.fullmatch(r"-[a-zA-Z]*O", t)) and i + 1 < len(toks):
+                attached = _WGET_OUTPUT_ATTACHED.fullmatch(t)
+                if (t in ("-O", "--output-document") or _WGET_OUTPUT.fullmatch(t)) and i + 1 < len(toks):
                     dest = toks[i + 1]
                 elif attached:  # -O- (stdout) or -Ofile
                     dest = attached.group(1)
@@ -207,7 +213,7 @@ def _lines(at: ArtifactText) -> list[tuple[int, str]]:
             if not at.in_code(m.start()):
                 out.append((m.start(1), m.group(1)))
     except TimeoutError:
-        pass
+        note_timeout()
     return out
 
 

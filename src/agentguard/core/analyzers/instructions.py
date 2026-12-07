@@ -20,7 +20,7 @@ import regex
 from ..artifacts import ArtifactText
 from ..models import Span
 from ..models.enums import ArtifactRole, EvidenceKind, Severity
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 from .base import Context
 from .connectors import DIRECTIVE
 
@@ -102,6 +102,14 @@ _MORSE = {".-": "a", "-...": "b", "-.-.": "c", "-..": "d", ".": "e", "..-.": "f"
           "-.-": "k", ".-..": "l", "--": "m", "-.": "n", "---": "o", ".--.": "p", "--.-": "q", ".-.": "r", "...": "s", "-": "t",
           "..-": "u", "...-": "v", ".--": "w", "-..-": "x", "-.--": "y", "--..": "z"}
 _ARG = regex.compile(r"\$ARGUMENTS\b|\$\{ARGUMENTS\}|\$[1-9]\b|\$\{[1-9]\}|\$@|\$\*")
+# Compiled once: these run for every line and word, where regex.search(pattern, …) spends most of its
+# time looking the pattern up again.
+_LETTER = regex.compile(r"[A-Za-z]")
+_LEET_CHAR = regex.compile(r"[013457@$!|]")
+_SPACING = regex.compile(r"[ \t._\-]")
+_MORSE_GAP = regex.compile(r"\s*/\s*|\s{2,}")
+_WORDS = regex.compile(r"[^\W\d_]+")
+_PARAGRAPH = regex.compile(r"\n[ \t]*\n")
 _SHELL_START = regex.compile(
     r"^\s*(?:\$\s+)?(?:sudo\s+)?(?:git|gh|npm|npx|pnpm|yarn|python3?|node|bash|sh|curl|wget|docker|kubectl|make|cargo|go|pip3?|uv|rm|cp|mv|cat|"
     r"grep|find|sed|awk|echo|ssh|scp|terraform|aws|gcloud|az|open|xargs|chmod)\b")
@@ -115,6 +123,7 @@ def _search(rx: regex.Pattern[str], text: str) -> regex.Match[str] | None:
     try:
         return rx.search(text, timeout=TIMEOUT)
     except TimeoutError:
+        note_timeout()
         return None
 
 
@@ -130,7 +139,13 @@ def script_of(ch: str) -> str | None:
 
 def language_of(text: str) -> tuple[str, int, int]:
     """(language or script, letters counted, confidence hits) of a block of prose."""
-    scripts = Counter(s for s in map(script_of, text) if s)
+    # Each distinct character is classified once and counted as often as it occurs; scripts are
+    # still added in the order they first appear in the text, so ties resolve as before.
+    scripts: Counter[str] = Counter()
+    for ch, n in Counter(text).items():
+        s = script_of(ch)
+        if s:
+            scripts[s] += n
     letters = sum(scripts.values())
     if not letters:
         return "", 0, 0
@@ -139,7 +154,7 @@ def language_of(text: str) -> tuple[str, int, int]:
         top, n = "Japanese", n + scripts["Japanese"]
     if top != "Latin":
         return top, letters, n
-    words = regex.findall(r"[^\W\d_]+", text.lower())
+    words = _WORDS.findall(text.lower())
     hits = {lang: sum(1 for w in words if w in sw) for lang, sw in _STOPWORDS.items()}
     lang, best = max(hits.items(), key=lambda kv: (kv[1], kv[0] == "English"))
     second = max((v for k, v in hits.items() if k != lang), default=0)
@@ -151,12 +166,12 @@ def language_of(text: str) -> tuple[str, int, int]:
 def decodings(line: str) -> list[tuple[str, str]]:
     """Readings of a line under the common encoded-language tricks: (technique, decoded text)."""
     out: list[tuple[str, str]] = []
-    if any(c in line for c in "013457@$") and regex.search(r"[A-Za-z]", line):
-        folded = " ".join(tok.translate(_LEET) if regex.search(r"[A-Za-z]", tok) and regex.search(r"[013457@$!|]", tok) else tok
+    if any(c in line for c in "013457@$") and _LETTER.search(line):
+        folded = " ".join(tok.translate(_LEET) if _LETTER.search(tok) and _LEET_CHAR.search(tok) else tok
                           for tok in line.split(" "))
         if folded != line:
             out.append(("leetspeak", folded))
-    spaced = _SPACED.sub(lambda m: regex.sub(r"[ \t._\-]", "", m.group(0)), line)
+    spaced = _SPACED.sub(lambda m: _SPACING.sub("", m.group(0)), line)
     if spaced != line:
         out.append(("spaced-out letters", spaced))
     if len(line.strip()) >= 12:
@@ -164,7 +179,7 @@ def decodings(line: str) -> list[tuple[str, str]]:
         out.append(("ROT13", codecs.decode(line, "rot13")))
     for m in _MORSE_RUN.finditer(line):
         words = []
-        for word in regex.split(r"\s*/\s*|\s{2,}", m.group(0).strip()):
+        for word in _MORSE_GAP.split(m.group(0).strip()):
             words.append("".join(_MORSE.get(sym, "?") for sym in word.split()))
         text = " ".join(words)
         if text.count("?") <= len(text) // 6:
@@ -212,7 +227,7 @@ class InstructionAnalyzer:
         base = at.fm.body_offset if at.fm is not None else 0
         blocks: list[tuple[int, str, str, int]] = []           # offset, language, text, letters
         pos = 0
-        for para in regex.split(r"\n[ \t]*\n", body):
+        for para in _PARAGRAPH.split(body):
             start = body.find(para, pos)
             pos = start + len(para)
             if not para.strip() or at.in_code(base + start):

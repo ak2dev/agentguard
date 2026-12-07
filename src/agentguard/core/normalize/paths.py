@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import regex
 
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 _MAX_LINE = 2000
 _PASSES = 3
@@ -92,6 +92,7 @@ def resolved_lines(text: str) -> list[tuple[int, int, str]]:
         try:
             folded = _fold(line)
         except TimeoutError:
+            note_timeout()
             continue
         if folded != line:
             out.append((start, start + len(line), folded))

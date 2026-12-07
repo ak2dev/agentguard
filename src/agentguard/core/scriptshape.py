@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import regex
 
-from .textutil import TIMEOUT
+from .textutil import TIMEOUT, note_timeout
 
 _F = regex.IGNORECASE
 HARMLESS_EXT = r"(?:txt|md|markdown|dat|log|png|jpe?g|gif|csv|tsv|json|cfg|conf|bak|tmp|pdf|svg|ico|css|html?|rst|lst|data|bin\.txt)"
@@ -37,6 +37,7 @@ def script_shape(data: bytes) -> tuple[bool, int]:
     try:
         lines = sum(1 for _ in SCRIPT_LINE.finditer(head, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         lines = 0
     return data.startswith(b"#!"), lines
 
@@ -92,6 +93,7 @@ def program_language(data: bytes) -> str | None:
             if len(lines) >= 3 and code / len(lines) >= 0.6:
                 return "javascript"
     except TimeoutError:
+        note_timeout()
         return None
     return None
 

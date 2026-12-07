@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import regex
 
-from .textutil import TIMEOUT
+from .textutil import TIMEOUT, note_timeout
 
 
 @dataclass(frozen=True)
@@ -112,6 +112,7 @@ def find_secrets(text: str, *, include_placeholders: bool = True) -> list[Secret
         try:
             iterator = list(sp.pattern.finditer(text, timeout=TIMEOUT))
         except TimeoutError:
+            note_timeout()
             continue
         for m in iterator:
             start, end = m.span(sp.group)

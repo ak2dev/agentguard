@@ -21,7 +21,7 @@ import regex
 
 from .models.enums import ArtifactRole, ComponentKind
 from .parsers import undo_ascii_escapes
-from .textutil import TIMEOUT
+from .textutil import TIMEOUT, note_timeout
 
 K, R = ComponentKind, ArtifactRole
 
@@ -192,6 +192,7 @@ def surface_for(path: str, head: bytes = b"") -> Surface | None:
                     continue
                 return surface
         except TimeoutError:
+            note_timeout()
             continue
     return shape_surface(path, head)
 
@@ -223,6 +224,7 @@ def _looks_openapi(head: bytes) -> bool:
     try:
         return bool(regex.search(r'(?m)^\s*"?(openapi|swagger)"?\s*:\s*"?\d', text, timeout=TIMEOUT)) and "paths" in head[:200_000].decode("utf-8", "replace")
     except TimeoutError:
+        note_timeout()
         return False
 
 
@@ -230,6 +232,7 @@ def is_agentic_ci(text: str) -> bool:
     try:
         return bool(AGENT_CI_MARKERS.search(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return False
 
 

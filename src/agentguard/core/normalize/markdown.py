@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import regex
 
-from ..textutil import TIMEOUT
+from ..textutil import TIMEOUT, note_timeout
 
 _HEADING = regex.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$", regex.MULTILINE)
 _SETEXT = regex.compile(r"^([^\n]+)\n(=+|-+)[ \t]*$", regex.MULTILINE)
@@ -61,6 +61,7 @@ def _find(pattern: regex.Pattern[str], text: str):
     try:
         return list(pattern.finditer(text, timeout=TIMEOUT))
     except TimeoutError:
+        note_timeout()
         return []
 
 
