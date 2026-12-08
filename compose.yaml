@@ -34,7 +34,7 @@ services:
     tmpfs: [/data]
 
   postgres:
-    image: postgres:18-trixie
+    image: postgres:19-trixie
     environment:
       POSTGRES_USER: agw
       POSTGRES_PASSWORD: agw-dev-only
