@@ -160,7 +160,7 @@ const strip = [
     <div class="logos">
       <div class="marquee">
         {standards.map((s) => <span><Icon name="shield" /> {s}</span>)}
-        {standards.map((s) => <span aria-hidden="true"><Icon name="shield" /> {s}</span>)}
+        {standards.map((s) => <span class="again" aria-hidden="true"><Icon name="shield" /> {s}</span>)}
       </div>
     </div>
   </section>
@@ -309,7 +309,7 @@ const strip = [
     <div class="cta-strip" aria-hidden="true">
       <div class="marquee">
         {strip.map(([icon, s]) => <span><Icon name={icon} /> {s}</span>)}
-        {strip.map(([icon, s]) => <span><Icon name={icon} /> {s}</span>)}
+        {strip.map(([icon, s]) => <span class="again"><Icon name={icon} /> {s}</span>)}
       </div>
     </div>
   </section>

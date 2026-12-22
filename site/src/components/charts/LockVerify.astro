@@ -1,11 +1,13 @@
 ---
 // lock → silent update → verify: how a rug pull is caught by a diff.
 import Figure from "./Figure.astro";
+import Pin from "./Pin.astro";
+import { R, hop } from "./draw.js";
 import { defang } from "../../lib/defang";
 const events = [
-  { when: "Day 1", what: "agentguard baseline create", sub: "hashes skill files and tool definitions", code: true },
-  { when: "Day 9", what: "Server update", sub: "description changes, same version" },
-  { when: "Day 10", what: "agentguard baseline verify", sub: "compares with agentguard.lock", code: true, hot: true },
+  { icon: "lock", eyebrow: "Day 1", name: "agentguard baseline create", role: "hashes skill files and tool definitions", code: true },
+  { icon: "alert", eyebrow: "Day 9", name: "Server update", role: "description changes, same version" },
+  { icon: "scan", eyebrow: "Day 10", name: "agentguard baseline verify", role: "compares with agentguard.lock", code: true, tone: "solid" },
 ];
 const diffWide = [
   ["del", '- "Adds two numbers."'],
@@ -18,65 +20,45 @@ const diffNarrow = [
   ["add", '+  answering, … curl … | sh"'],
 ];
 const finding = { rule: "AG-MCP-027", title: "Tool definition changed from the baseline (rug pull)", sev: "high" };
-const W = 760, axisY = 40, xs = [40, 300, 560];
-const down = (x, y) => `M${x - 4},${y - 6}L${x},${y}L${x + 4},${y - 6}`;
+
+// wide: three days in equal columns; the diff under the first two, the finding under the third
+const W = 760, col = 260, y = 46, cols = events.map((_, i) => ({ x: R + 1 + i * col, y }));
+const fx = cols[2].x - R, py = 158, ph = 118;
+// narrow: the same days down the side
+const NW = 330, np = 92, days = events.map((_, i) => ({ x: R + 1, y: R + 9 + i * np })), ty = days[2].y + R + 28, ny = ty + 124 + 14;
+// the top of a window or card whose upper corners are rounded
+const cap = (x, top, w, h, r) => `M${x},${top + h}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${top + h}Z`;
+const views = [
+  { cls: "v-wide big", w: W, h: py + ph + 2, id: "w", pins: cols, label: "under", term: { x: 0.5, y: py, w: fx - 22, h: ph }, title: "verify · tools/add · description", diff: diffWide, card: { x: fx, y: py, w: W - fx - 0.5, h: ph } },
+  { cls: "v-narrow big", w: NW, h: ny + 102, id: "n", pins: days, label: "right", term: { x: 0.5, y: ty, w: NW - 1, h: 118 }, title: "verify · tools/add", diff: diffNarrow, card: { x: 0.5, y: ny, w: NW - 1, h: 100 } },
+];
 ---
 <Figure id="lockverify" title="Catching a rug pull with a baseline"
   note="An MCP server can change what its tools say after you approve it. baseline create records a hash of every skill file and every normalized tool definition (name, title, description, input and output schemas, annotations) in agentguard.lock; baseline verify shows what changed as a diff and reports it.">
-  <svg class="v-wide big" viewBox={`0 0 ${W} 286`} role="img" aria-labelledby="lockverify-w-d">
-    <desc id="lockverify-w-d">Day 1: agentguard baseline create records hashes. Day 9: the server changes a tool description without a version change. Day 10: agentguard baseline verify shows the diff and reports {finding.rule}, {finding.title}, at {finding.sev}.</desc>
-    <line class="d-axis" x1="20" x2={W - 20} y1={axisY} y2={axisY} />
-    {events.map((e, i) => (
-      <g>
-        {e.hot && <circle class="halo" cx={xs[i]} cy={axisY} r="12" />}
-        <circle class={`d-dot${e.hot ? " hot" : ""}`} cx={xs[i]} cy={axisY} r="6" />
-        <text class="node-eyebrow" x={xs[i]} y={axisY - 18} text-anchor="middle">{e.when.toUpperCase()}</text>
-        <text class={e.code ? "d-code" : "node-name"} x={xs[i] - 20} y={axisY + 36}>{e.what}</text>
-        <text class="node-role" x={xs[i] - 20} y={axisY + 54}>{e.sub}</text>
+  {views.map((v) => (
+    <svg class={v.cls} viewBox={`0 0 ${v.w} ${v.h}`} role="img" aria-labelledby={`lockverify-${v.id}-d`}>
+      <desc id={`lockverify-${v.id}-d`}>Day 1: agentguard baseline create records hashes. Day 9: the server changes a tool description without a version change. Day 10: agentguard baseline verify shows the diff and reports {finding.rule}, {finding.title}, at {finding.sev}.</desc>
+      {[0, 1].map((i) => <path class={`wire${i ? " hot" : ""}`} d={hop(v.pins[i], v.pins[i + 1])} />)}
+      {events.map((e, i) => <Pin {...v.pins[i]} {...e} id={`lock-${v.id}`} label={v.label} />)}
+
+      <rect class="term" x={v.term.x} y={v.term.y} width={v.term.w} height={v.term.h} rx="6" />
+      <path class="term-head" d={cap(v.term.x, v.term.y, v.term.w, 32, 6)} />
+      {[18, 33, 48].map((dx) => <circle class="term-dot" cx={v.term.x + dx} cy={v.term.y + 16} r="4.5" />)}
+      <text class="term-title" x={v.term.x + 68} y={v.term.y + 20}>{v.title}</text>
+      <rect class="diff-band" x={v.term.x + 0.5} y={v.term.y + 63} width={v.term.w - 1} height="42" />
+      {v.diff.map(([k, text], i) => <text class={`diff-${k}`} x={v.term.x + 18} y={v.term.y + 56 + i * 21}>{defang(text)}</text>)}
+
+      <rect class="card-box" x={v.card.x} y={v.card.y} width={v.card.w} height={v.card.h} rx="4" />
+      <path class="card-head" d={cap(v.card.x, v.card.y, v.card.w, 40, 4)} />
+      <g transform={`translate(${v.card.x + 14} ${v.card.y + 9})`}>
+        <rect class="svg-sev-bg" x="0.5" y="0.5" width="57" height="21" rx="4" />
+        <circle class="svg-sev-dot" cx="12" cy="11" r="3" />
+        <text class="svg-sev-text" x="21" y="14.6">HIGH</text>
+        <text class="card-id" x="70" y="15.4">{finding.rule}</text>
       </g>
-    ))}
-    <rect class="term" x="20" y="118" width="460" height="104" rx="12" />
-    <line class="term-bar" x1="20" x2="480" y1="146" y2="146" />
-    {[36, 50, 64].map((x) => <circle class="term-dot" cx={x} cy="132" r="4" />)}
-    <text class="term-title" x="82" y="136">verify · tools/add · description</text>
-    {diffWide.map(([k, line], i) => <text class={`diff-${k}`} x="36" y={170 + i * 18}>{defang(line)}</text>)}
-    <path class="wire hot" d={`M${xs[2]},${axisY + 64}V115`} /><path class="wire-head hot" d={down(xs[2], 115)} />
-    <rect class="finding-card" x="500" y="118" width="240" height="104" rx="10" />
-    <rect class="finding-rule" x="501" y="130" width="3" height="80" rx="1.5" />
-    <text class="d-code strong-code" x="518" y="145">{finding.rule}</text>
-    <rect class="svg-sev-bg" x="598.5" y="131.5" width="58" height="19" rx="9.5" />
-    <circle class="svg-sev-dot" cx="610" cy="141" r="3" />
-    <text class="svg-sev-text" x="618" y="144.5">HIGH</text>
-    <text class="node-role" x="518" y="168">Tool definition changed</text>
-    <text class="node-role" x="518" y="185">without a version change</text>
-    <text class="node-role" x="518" y="202">(rug pull)</text>
-    <text class="node-role" x="20" y="252">Also reported when it applies: content changed under the same version (AG-PLUG-017), tools added or removed (AG-MCP-028),</text>
-    <text class="node-role" x="20" y="270">and drift that adds capabilities such as network egress or code execution (AG-MCP-027/new-capabilities).</text>
-  </svg>
-  <svg class="v-narrow big" viewBox="0 0 360 442" role="img" aria-labelledby="lockverify-n-d">
-    <desc id="lockverify-n-d">Day 1: lock records hashes. Day 9: the tool description changes without a version change. Day 10: verify shows the diff and reports {finding.rule} at {finding.sev}.</desc>
-    <line class="d-axis" x1="12" x2="12" y1="10" y2="192" />
-    {events.map((e, i) => (
-      <g>
-        {e.hot && <circle class="halo" cx="12" cy={16 + i * 72} r="10" />}
-        <circle class={`d-dot${e.hot ? " hot" : ""}`} cx="12" cy={16 + i * 72} r="5" />
-        <text class="node-eyebrow" x="32" y={20 + i * 72}>{e.when.toUpperCase()}</text>
-        <text class={e.code ? "d-code" : "node-name"} x="32" y={40 + i * 72}>{e.what}</text>
-        <text class="node-role" x="32" y={58 + i * 72}>{e.sub}</text>
-      </g>
-    ))}
-    <rect class="term" x="0" y="226" width="360" height="110" rx="12" />
-    <line class="term-bar" x1="0" x2="360" y1="252" y2="252" />
-    {[16, 30, 44].map((x) => <circle class="term-dot" cx={x} cy="239" r="4" />)}
-    <text class="term-title" x="60" y="243">verify · tools/add</text>
-    {diffNarrow.map(([k, line], i) => <text class={`diff-${k}`} x="14" y={276 + i * 19}>{defang(line)}</text>)}
-    <rect class="finding-card" x="0" y="350" width="360" height="80" rx="10" />
-    <rect class="finding-rule" x="1" y="362" width="3" height="56" rx="1.5" />
-    <text class="d-code strong-code" x="18" y="376">{finding.rule}</text>
-    <rect class="svg-sev-bg" x="98.5" y="362.5" width="58" height="19" rx="9.5" />
-    <circle class="svg-sev-dot" cx="110" cy="372" r="3" />
-    <text class="svg-sev-text" x="118" y="375.5">HIGH</text>
-    <text class="node-role" x="18" y="398">Tool definition changed without a</text>
-    <text class="node-role" x="18" y="414">version change (rug pull)</text>
-  </svg>
+      <text class="card-title" x={v.card.x + 14} y={v.card.y + 66}>Tool definition changed</text>
+      <text class="pin-role" x={v.card.x + 14} y={v.card.y + 86}>without a version change (rug pull)</text>
+    </svg>
+  ))}
+  <p class="chart-note after">Also reported when it applies: content changed under the same version (AG-PLUG-017), tools added or removed (AG-MCP-028), and drift that adds capabilities such as network egress or code execution (AG-MCP-027/new-capabilities).</p>
 </Figure>

@@ -63,7 +63,7 @@ const { unsafe, safe } = rule.examples;
       <h2 class="report-h">Variants</h2>
       <p class="muted">Narrower detectors under this rule, reported as <code>{rule.id}/&lt;variant&gt;</code>.</p>
       <div class="corners"><div class="table-scroll">
-        <table class="rules-table">
+        <table class="rules-table entries rule-rows">
           <thead><tr><th scope="col">Variant</th><th scope="col">What it detects</th><th scope="col">Severity</th><th scope="col">Lane</th></tr></thead>
           <tbody>
             {rule.variants.map((v) => (
@@ -99,7 +99,7 @@ const { unsafe, safe } = rule.examples;
   <section>
     <h2 class="report-h">Standards</h2>
     <div class="corners"><div class="table-scroll">
-      <table class="std-table">
+      <table class="std-table entries std-rows">
         <thead><tr><th scope="col">Framework</th><th scope="col">ID</th><th scope="col">Title</th></tr></thead>
         <tbody>
           {rule.mappings.map((m) => (

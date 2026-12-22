@@ -532,15 +532,15 @@ function main(root) {
     const artifacts = (report.artifacts || []).filter((a) => a.type !== "repository" || a.findings);
     if (artifacts.length) {
       parts.push(el("h3", { class: "report-h" }, "Components"),
-        el("div", { class: "corners" }, el("div", { class: "table-scroll" }, el("table", { class: "rules-table components-table" },
+        el("div", { class: "corners" }, el("div", { class: "table-scroll" }, el("table", { class: "rules-table entries components-table" },
           el("thead", {}, el("tr", {}, ...["Component", "Verdict", "Risk tier", "Can do", "Findings"].map((h) => el("th", { scope: "col" }, h)))),
           el("tbody", {}, ...artifacts.map((a) => el("tr", {},
             el("td", {}, el("code", {}, a.id), el("span", { class: "muted small" }, ` ${a.type}${a.ecosystem ? " · " + a.ecosystem : ""}`)),
-            el("td", {}, a.verdict, a.triage !== undefined && a.triage !== null
+            el("td", { "data-label": "Verdict" }, a.verdict, a.triage !== undefined && a.triage !== null
               ? el("span", { class: "muted small", title: "Triage model (advisory): probability that the component is malicious" }, ` · triage ${a.triage.toFixed(2)}`) : null),
-            el("td", { title: TIER_TEXT[a.risk_tier] || "" }, a.risk_tier),
-            el("td", { class: "muted" }, (a.capabilities || []).join(", ") || "—"),
-            el("td", {}, String(a.findings ?? 0)))))))));
+            el("td", { "data-label": "Risk tier", title: TIER_TEXT[a.risk_tier] || "" }, a.risk_tier),
+            el("td", { "data-label": "Can do", class: "muted" }, (a.capabilities || []).join(", ") || "—"),
+            el("td", { "data-label": "Findings" }, String(a.findings ?? 0)))))))));
     }
 
     if (report.chains?.length) {
@@ -548,7 +548,9 @@ function main(root) {
       parts.push(el("details", { class: "coverage", open: true },
         el("summary", {}, `Attack chains: ${report.chains.length}`),
         el("ol", {}, ...report.chains.map((ch) => el("li", {}, sevBadge(ch.severity), " ",
-          ...(ch.steps || []).map((fp) => byFp[fp]).filter(Boolean).flatMap((f, i) => [i ? " → " : "", el("code", {}, f.id), ` ${where(f.location)}`]),
+          // a step wraps to the next line as a whole, its arrow in front of it
+          ...(ch.steps || []).map((fp) => byFp[fp]).filter(Boolean).flatMap((f, i) => [
+            el("span", { class: "chain-step" }, i ? el("span", { class: "chain-arrow" }, "→ ") : null, el("code", {}, f.id), ` ${where(f.location)}`), " "]),
           ch.sink ? el("span", { class: "muted" }, ` (ends in ${ch.sink})`) : null)))));
     }
 
@@ -565,18 +567,21 @@ function main(root) {
               fl.narrative ? el("p", { class: "flow-note" }, fl.narrative) : null,
               f ? el("p", { class: "flow-rule" }, el("a", { href: `${siteBase}/rules/${f.id.toLowerCase()}/` }, f.id), ` · ${f.confidence} confidence`) : null),
             el("div", { class: "flow-frame corners" },
-              el("div", { class: "pipe-ends", "aria-hidden": "true" }, el("span", {}, "Source"), el("span", {}, "Sink")),
               flowDiagram(fl, names)));
         })));
     }
 
     if (findings.length) parts.push(el("h3", { class: "report-h" }, "Findings"));
     const ref = targetRef(report);
+    // Critical and high findings start open. On a phone each is several screens tall, so there only
+    // the first does, and the others are a list to pick from.
+    const phone = matchMedia("(max-width: 640px)").matches;
+    let shown = 0;
     for (const sev of SEVERITIES) {
       const group = findings.filter((f) => f.severity === sev);
       if (!group.length) continue;
       parts.push(el("h4", { class: "sev-group" }, sevBadge(sev), plural(group.length, "finding")),
-        ...group.map((f) => renderFinding(f, ref)));
+        ...group.map((f) => renderFinding(f, ref, phone ? !shown++ : sev === "critical" || sev === "high")));
     }
 
     parts.push(renderCoverage(report, meta));
@@ -593,55 +598,73 @@ function main(root) {
   };
   const FIRST = ["ingests_untrusted_content"], LAST = ["external_egress", "destructive", "code_exec", "persistence"];
 
-  function stepRole(labels, i, n) {
+  // What a step can do that matters here, and the icon for it (from components/icons.ts, 24×24).
+  const STEP_ICON = {
+    ingests_untrusted_content: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"],
+    reads_private_data: ["M6 11h12v10H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
+    external_egress: ["M21 3 3 10.5l7 2.5 2.5 7L21 3z", "M10 13l5-5"],
+    destructive: ["M12 3 2 20h20L12 3z", "M12 10v4", "M12 17h.01"],
+    code_exec: ["M4 5h16v14H4z", "M7.5 9.5 10 12l-2.5 2.5", "M12 15h4.5"],
+    persistence: ["M12 3 3 8l9 5 9-5-9-5z", "M3 13l9 5 9-5", "M3 17.5 12 22l9-4.5"],
+  };
+  let flowCount = 0;   // each drawing's glow has an id of its own
+  const ANY_STEP = ["M9 3v5", "M15 3v5", "M7 8h10v3a5 5 0 0 1-10 0z", "M12 16v5"];
+
+  function stepLabel(labels, i, n) {
     const prefer = i === 0 ? FIRST : i === n - 1 ? LAST : ["reads_private_data"];
-    const hit = prefer.find((l) => labels.includes(l)) || labels[0];
-    return ROLE[hit] || hit || "";
+    return prefer.find((l) => labels.includes(l)) || labels[0] || "";
   }
 
-  // One box per step, arrows labelled with the agent session that connects them. Text only
+  // One ring per step, joined by arrows of one length and labelled with the agent session that
+  // connects them, like the site's diagrams (components/charts/Pin.astro and draw.js). Text only
   // via textContent (names come from scanned material). Stacks vertically on narrow screens.
   function flowDiagram(fl, names) {
     const NS = "http://www.w3.org/2000/svg";
-    const steps = fl.nodes.map((id, i) => ({ id, name: names[id] || id, role: stepRole(fl.labels?.[id] || [], i, fl.nodes.length) }));
+    const steps = fl.nodes.map((id, i) => {
+      const label = stepLabel(fl.labels?.[id] || [], i, fl.nodes.length);
+      return { name: names[id] || id, role: ROLE[label] || label, icon: STEP_ICON[label] || ANY_STEP };
+    });
     const agent = String((fl.edges?.[0]?.[2]) || "").replace(/^agent:/, "") || "agent";
     const vertical = root.clientWidth < 620;   // the result box is hidden (0 px) while it is rebuilt
-    const BW = 210, BH = 68, GAP = vertical ? 46 : 96;
-    const n = steps.length;
-    const w = vertical ? BW : n * BW + (n - 1) * GAP;
-    const h = vertical ? n * BH + (n - 1) * GAP : BH;
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    // Drawn at its own size so its text matches the page's; CSS only shrinks it to fit.
-    svg.setAttribute("width", String(w));
-    svg.setAttribute("height", String(h));
-    svg.setAttribute("class", "flow-graph" + (vertical ? " vertical" : ""));
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", steps.map((s) => `${s.name} (${s.role})`).join(", then via the agent, "));
+    const R = 23, CLEAR = 10, PITCH = vertical ? 104 : 196, n = steps.length;
+    const at = (i) => (vertical ? [R + 9, R + 1 + i * PITCH] : [84 + i * PITCH, R + 9]);
+    const w = vertical ? 268 : 168 + (n - 1) * PITCH;
+    const h = vertical ? (n - 1) * PITCH + 2 * R + 10 : 2 * R + 68;
     const node = (tag, attrs, text) => {
       const e = document.createElementNS(NS, tag);
       for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
       if (text !== undefined) e.textContent = text;
       return e;
     };
-    const defs = node("defs", {});
-    const marker = node("marker", { id: "flow-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
-    marker.append(node("path", { d: "M0,0 L10,5 L0,10 z", class: "flow-arrowhead" }));
-    defs.append(marker);
-    svg.append(defs);
+    // Drawn at its own size so its text matches the page's; CSS only shrinks it to fit.
+    const svg = node("svg", { viewBox: `0 0 ${w} ${h}`, width: w, height: h, class: "flow-graph", role: "img",
+      "aria-label": steps.map((s) => `${s.name} (${s.role})`).join(", then via the agent, ") });
     const clip = (t, max) => (t.length > max ? t.slice(0, max - 1) + "…" : t);
     steps.forEach((s, i) => {
-      const x = vertical ? 0 : i * (BW + GAP), y = vertical ? i * (BH + GAP) : 0;
-      const cls = i === 0 ? "source" : i === n - 1 ? "sink" : "middle";
-      svg.append(node("rect", { x: x + 0.5, y: y + 0.5, width: BW - 1, height: BH - 1, rx: 3, class: `flow-box ${cls}` }));
-      svg.append(node("text", { x: x + BW / 2, y: y + 29, class: "flow-name" }, clip(s.name, 24)));
-      svg.append(node("text", { x: x + BW / 2, y: y + 49, class: `flow-role ${cls}` }, clip(s.role, 30)));
-      if (i < n - 1) {
-        const [x1, y1, x2, y2] = vertical ? [BW / 2, y + BH, BW / 2, y + BH + GAP] : [x + BW, BH / 2, x + BW + GAP, BH / 2];
-        svg.append(node("line", { x1, y1, x2: vertical ? x2 : x2 - 2, y2: vertical ? y2 - 2 : y2, class: "flow-edge", "marker-end": "url(#flow-arrow)" }));
-        const lx = vertical ? BW / 2 + 8 : (x1 + x2) / 2, ly = vertical ? (y1 + y2) / 2 + 4 : BH / 2 - 8;
-        svg.append(node("text", { x: lx, y: ly, class: "flow-agent" + (vertical ? " side" : "") }, clip(agent, vertical ? 26 : 12)));
+      const [x, y] = at(i), last = i === n - 1;
+      if (!last) {
+        const from = R + CLEAR, to = PITCH - R - CLEAR;
+        svg.append(node("path", { class: "wire hot", d: vertical
+          ? `M${x},${y + from}V${y + to}M${x - 4.2},${y + to - 5}L${x},${y + to}L${x + 4.2},${y + to - 5}`
+          : `M${x + from},${y}H${x + to}M${x + to - 5},${y - 4.2}L${x + to},${y}L${x + to - 5},${y + 4.2}` }));
+        svg.append(node("text", { x: vertical ? x + 16 : x + PITCH / 2, y: vertical ? y + PITCH / 2 + 4 : y - 12, class: "flow-agent" + (vertical ? " side" : "") }, clip(agent, vertical ? 30 : 16)));
       }
+      const pin = node("g", { class: `pin pin-${last ? "solid" : "hot"}` });
+      if (last) {
+        const id = `flow-glow-${++flowCount}`, glow = node("radialGradient", { id });
+        for (const [offset, opacity] of [[0.5, 0.5], [1, 0]]) glow.append(node("stop", { offset, "stop-color": "#f86218", "stop-opacity": opacity }));
+        pin.append(glow, node("circle", { cx: x, cy: y, r: R + 18, fill: `url(#${id})` }));
+      }
+      pin.append(node("circle", { class: "pin-ring", cx: x, cy: y, r: R }));
+      const icon = node("g", { class: "pin-icon", transform: `translate(${x - 10} ${y - 10}) scale(.8333)` });
+      for (const d of s.icon) icon.append(node("path", { d }));
+      pin.append(icon);
+      const text = vertical ? { x: x + R + 14, "text-anchor": "start" } : { x, "text-anchor": "middle" };
+      const top = vertical ? y - 12 : y + R + 21;
+      pin.append(node("text", { ...text, y: top, class: "pin-eyebrow" }, i === 0 ? "SOURCE" : last ? "SINK" : "THEN"));
+      pin.append(node("text", { ...text, y: top + 19, class: "pin-name" }, clip(s.name, vertical ? 26 : 22)));
+      pin.append(node("text", { ...text, y: top + 36, class: "pin-role" }, clip(s.role, 30)));
+      svg.append(pin);
     });
     return el("div", { class: "flow-wrap" }, svg);
   }
@@ -811,7 +834,7 @@ function main(root) {
       matched ? el("p", { class: "ev-match" }, el("span", { class: "muted" }, "Matched"), el("code", {}, matched)) : null);
   }
 
-  function renderFinding(f, ref) {
+  function renderFinding(f, ref, open) {
     const maps = Object.entries(f.mappings || {}).flatMap(([fw, ids]) => (ids || []).map((id) => [fw, id]));
     const ev = f.evidence || {};
     const ex = f.location && ev.excerpt?.lines?.length ? ev.excerpt : null;
@@ -834,7 +857,7 @@ function main(root) {
     const lane = `${f.lane}${(f.tags || []).includes("triage-agrees") ? " · the triage model agrees" : ""}`;
     const fix = f.fix || {};
     const title = f.variant ? `${f.id}/${f.variant}` : f.id;
-    return el("details", { class: `finding ${f.severity}`, open: f.severity === "critical" || f.severity === "high" },
+    return el("details", { class: `finding ${f.severity}`, open },
       el("summary", {}, sevBadge(f.severity), el("strong", {}, f.title), f.location ? locSummary(f.location) : null),
       el("div", { class: "finding-body" },
         f.risk && !same(f.risk, f.title) ? el("p", { class: "finding-msg" }, f.risk) : null,

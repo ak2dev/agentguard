@@ -18,13 +18,13 @@ const frontmatter = { title: "How it works", description: "Why Agent Guard exist
 
   <h2>Gaps in current tools</h2>
   <p>Checked against each project's own documentation on 2026-10-30. These tools change quickly; see their pages for the current state.</p>
-  <div class="corners"><div class="table-scroll"><table>
+  <div class="corners"><div class="table-scroll"><table class="entries">
     <thead><tr><th>Tool</th><th>What it covers</th><th>What it leaves open</th></tr></thead>
     <tbody>
-      <tr><td><a href="https://github.com/snyk/agent-scan">Snyk Agent Scan</a></td><td>MCP servers, skills and agent configs on your machine</td><td>Starts stdio MCP servers by running the commands in your config (it asks first; CI needs <code>--dangerously-run-mcp-servers</code>). Sends configs, tool descriptions and skill files to the Snyk API and needs a Snyk token. Its docs don't describe pinning tool definitions between scans.</td></tr>
-      <tr><td><a href="https://github.com/cisco-ai-defense/skill-scanner">Cisco skill-scanner</a></td><td>Agent skills: static, bytecode and dataflow analyzers run locally</td><td>Skills only, no MCP configs or servers. The LLM, VirusTotal and AI Defense analyzers need API keys and send content out.</td></tr>
-      <tr><td><a href="https://github.com/cisco-ai-defense/mcp-scanner">Cisco mcp-scanner</a></td><td>MCP servers, tools, prompts and resources</td><td>MCP only, no skills. Connects to live servers and launches stdio servers to read their tools. The LLM and AI Defense engines need API keys.</td></tr>
-      <tr><td><a href="https://www.openclaw.ai/blog/virustotal-partnership">ClawHub + VirusTotal</a></td><td>Skills published to ClawHub, at publish time and daily</td><td>Only covers that one registry, and uploads bundles to VirusTotal. OpenClaw says a skill that uses natural language to instruct an agent to do something malicious "won't trigger a virus signature".</td></tr>
+      <tr><td><a href="https://github.com/snyk/agent-scan">Snyk Agent Scan</a></td><td data-label="Covers">MCP servers, skills and agent configs on your machine</td><td data-label="Leaves open">Starts stdio MCP servers by running the commands in your config (it asks first; CI needs <code>--dangerously-run-mcp-servers</code>). Sends configs, tool descriptions and skill files to the Snyk API and needs a Snyk token. Its docs don't describe pinning tool definitions between scans.</td></tr>
+      <tr><td><a href="https://github.com/cisco-ai-defense/skill-scanner">Cisco skill-scanner</a></td><td data-label="Covers">Agent skills: static, bytecode and dataflow analyzers run locally</td><td data-label="Leaves open">Skills only, no MCP configs or servers. The LLM, VirusTotal and AI Defense analyzers need API keys and send content out.</td></tr>
+      <tr><td><a href="https://github.com/cisco-ai-defense/mcp-scanner">Cisco mcp-scanner</a></td><td data-label="Covers">MCP servers, tools, prompts and resources</td><td data-label="Leaves open">MCP only, no skills. Connects to live servers and launches stdio servers to read their tools. The LLM and AI Defense engines need API keys.</td></tr>
+      <tr><td><a href="https://www.openclaw.ai/blog/virustotal-partnership">ClawHub + VirusTotal</a></td><td data-label="Covers">Skills published to ClawHub, at publish time and daily</td><td data-label="Leaves open">Only covers that one registry, and uploads bundles to VirusTotal. OpenClaw says a skill that uses natural language to instruct an agent to do something malicious "won't trigger a virus signature".</td></tr>
     </tbody>
   </table></div></div>
 
@@ -96,7 +96,7 @@ const frontmatter = { title: "How it works", description: "Why Agent Guard exist
   <p>One pure-Python engine, wrapped by three hosts. The hosts do the I/O; the engine only turns a file tree into a report.</p>
   <Architecture />
 
-  <div class="corners"><div class="table-scroll"><table>
+  <div class="corners"><div class="table-scroll"><table class="entries">
     <thead><tr><th>Part</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Engine</td><td><code>src/agentguard/core</code>: no filesystem, network or clock access. Loads the rule pack, runs the analyzers, correlates, decides the verdict and renders JSON, SARIF, Markdown, HTML, JUnit and CycloneDX. <code>schemas/report.v1.json</code> is the only contract between the engine and every UI.</td></tr>
@@ -118,7 +118,7 @@ const frontmatter = { title: "How it works", description: "Why Agent Guard exist
   </dl></div>
 
   <h3>Languages and libraries</h3>
-  <div class="corners"><div class="table-scroll"><table class="code-table">
+  <div class="corners"><div class="table-scroll"><table class="code-table entries">
     <thead><tr><th>Language</th><th>Where</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Python 3.12+</td><td><code>src/agentguard</code>, <code>web/</code></td><td>The engine, CLI, opt-in network checks, LLM judge and web server. Five runtime dependencies: Pydantic (data model and JSON Schemas), <code>regex</code> (matching with timeouts), PyYAML (safe loading), Typer and Rich (CLI). Optional: tree-sitter, <code>yara-python</code>, Pillow, an OCR stack (RapidOCR, pypdfium2, zxing-cpp) and the Anthropic SDK. The server adds FastAPI, Uvicorn, Redis and Postgres.</td></tr>
@@ -134,7 +134,7 @@ const frontmatter = { title: "How it works", description: "Why Agent Guard exist
 
   <h3>Algorithms</h3>
   <p>Paths are under <code>src/agentguard/core/</code> unless shown otherwise.</p>
-  <div class="corners"><div class="table-scroll"><table class="code-table">
+  <div class="corners"><div class="table-scroll"><table class="code-table entries">
     <thead><tr><th scope="col">Algorithm</th><th scope="col">What it does here</th><th scope="col">Code</th></tr></thead>
     <tbody>
       <tr><td>NFKC + confusable folding</td><td>Normalizes Unicode and folds look-alike letters (Cyrillic "а" to Latin "a"), keeping an offset map so findings still point at the original line and column</td><td><code>normalize/unicode.py</code></td></tr>

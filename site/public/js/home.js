@@ -251,11 +251,13 @@
         }
       }
     };
+    // half the frames on a small screen, as for the globe (globe.js)
     const loop = (now) => {
+      raf = live ? requestAnimationFrame(loop) : 0;
+      if (W < 700 && last && now - last < 30) return;
       t += last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
       draw();
-      raf = live ? requestAnimationFrame(loop) : 0;
     };
     size();
     draw();

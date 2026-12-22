@@ -12,10 +12,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     <section>
       <h2>{fw.name} <span class="muted">{fw.version}</span></h2>
       {fw.source && <p class="muted wrap-anywhere">Source: <a href={fw.source} rel="noreferrer">{fw.source}</a></p>}
-      {fw.notes && <p class="muted">{fw.notes}</p>}
+      {fw.notes && <p class="muted wrap-anywhere">{fw.notes}</p>}
       {fw.items.length > 0 ? (
         <div class="table-scroll">
-          <table class="matrix">
+          <table class="matrix entries std-rows">
             <thead><tr><th scope="col">ID</th><th scope="col">Title</th><th scope="col">Rules</th></tr></thead>
             <tbody>
               {fw.items.map((it) => (
@@ -35,4 +35,5 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
       <p>{fw.gaps.length ? <span class="gap">{fw.gaps.length} gap(s): {fw.gaps.join(", ")}</span> : fw.items.length ? <span class="ok">Every item has at least one rule.</span> : null}</p>
     </section>
   ))}
+  <script is:inline src={`${base}/js/rule-lists.js`} defer></script>
 </Base>

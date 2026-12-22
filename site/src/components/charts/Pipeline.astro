@@ -1,70 +1,61 @@
 ---
-// The scan pipeline, with the package each step lives in.
+// The scan pipeline: seven stops in a row (a column on phones), with the package each runs in.
 import Figure from "./Figure.astro";
-import Node from "./Node.astro";
-import { PAD, monoW, nodeW } from "./measure.js";
+import Pin from "./Pin.astro";
+import { CLEAR, R, arrow, hop } from "./draw.js";
 const steps = [
-  ["Discover", "agent configs", "io"],
-  ["Load", "safe limits", "io"],
-  ["Normalize", "decode blobs", "core"],
-  ["Analyze", "rules, taint", "core"],
-  ["Correlate", "links, flows", "core"],
-  ["Score", "AIVSS, policy", "core"],
-  ["Report", "SARIF, HTML", "core"],
+  { name: "Discover", role: "agent configs", mod: "io", icon: "scan" },
+  { name: "Load", role: "safe limits", mod: "io", icon: "box" },
+  { name: "Normalize", role: "decode blobs", mod: "core", icon: "layers" },
+  { name: "Analyze", role: "rules, taint", mod: "core", icon: "eye" },
+  { name: "Correlate", role: "links, flows", mod: "core", icon: "git" },
+  { name: "Score", role: "AIVSS, policy", mod: "core", icon: "shield" },
+  { name: "Report", role: "SARIF, HTML", mod: "core", icon: "file" },
 ];
 const num = (i) => String(i + 1).padStart(2, "0");
-const right = (x, y) => `M${x - 6},${y - 4}L${x},${y}L${x - 6},${y + 4}`;
-const down = (x, y) => `M${x - 4},${y - 6}L${x},${y}L${x + 4},${y - 6}`;
-// wide: one row of equal nodes sized to the longest text, package brackets
-// below, opt-in analyzers above Analyze
-const bw = Math.max(...steps.map(([name, role], i) => nodeW({ eyebrow: num(i), name, role })));
-const gap = 28, by = 64, bh = 74;
-const W = bw * steps.length + gap * (steps.length - 1);
-const xs = steps.map((_, i) => i * (bw + gap));
-const span = (a, b) => ({ x1: xs[a] + 4, x2: xs[b] + bw - 4 });
-const io = span(0, 1), core = span(2, 6);
-const ax = xs[3] + bw / 2;
-const pill = "NET · JUDGE · OPT-IN", pillW = Math.ceil(monoW(pill)) + 2 * PAD + 8;
-const tone = (i) => (i === 0 || i === steps.length - 1 ? "hot" : "plain");
-// narrow: a column
-const NW = 360, rh = 64, rg = 16;
+const tone = (s) => (s.mod === "core" ? "hot" : "plain");
+const pairs = steps.slice(1).map((_, i) => [i, i + 1]);
+
+// wide: a row. The opt-in checks come down into Analyze with an arrow as long as the others.
+const W = 940, pitch = 134, x0 = (W - pitch * 6) / 2, long = pitch - 2 * (R + CLEAR);
+const pillH = 28, y = 1 + pillH + CLEAR + long + CLEAR + R;
+const wide = steps.map((_, i) => ({ x: x0 + i * pitch, y }));
+const line = y + R + 78, H = line + 32;
+const groups = [[0, 1, "IO"], [2, 6, "Core · pure, deterministic, runs in the browser"]].map(([a, b, text]) => ({ x1: wide[a].x - 40, x2: wide[b].x + 40, text }));
+
+// narrow: a column, the groups down its right side
+const NW = 330, np = 84, NH = np * 6 + 2 * (R + 1);
+const narrow = steps.map((_, i) => ({ x: R + 1, y: R + 1 + i * np })), gx = 292;
+const sides = [[0, 1, "IO"], [2, 6, "Core · pure, deterministic"]].map(([a, b, text]) => ({ y1: narrow[a].y - R + 4, y2: narrow[b].y + R - 4, text }));
 ---
 <Figure id="pipeline" title="The scan pipeline"
-  note="Everything from Normalize to Report is the pure core: scan(tree, options) → report, with no filesystem, network or clock access, so the same code runs in the CLI, in CI and in the browser. Network checks and the LLM judge are opt-in and listed in every report.">
-  <svg class="v-wide xl" viewBox={`0 0 ${W} 232`} role="img" aria-labelledby="pipeline-w-d">
-    <desc id="pipeline-w-d">{steps.map(([n, s], i) => `${i + 1}. ${n} (${s}).`).join(" ")} Discover and Load run in the io package; the rest in the pure core. Optional network checks and the LLM judge feed Analyze.</desc>
-    <rect class="node-card" x={ax - pillW / 2} y="6" width={pillW} height="28" rx="14" />
-    <line class="node-sheen" x1={ax - pillW / 2 + 12} x2={ax + pillW / 2 - 12} y1="6.75" y2="6.75" />
-    <text class="node-eyebrow" x={ax} y="23.5" text-anchor="middle">{pill}</text>
-    <path class="wire" d={`M${ax},35V${by - 3}`} /><path class="wire-head" d={down(ax, by - 3)} />
-    {steps.map(([name, sub], i) => <Node x={xs[i]} y={by} w={bw} h={bh} eyebrow={num(i)} name={name} role={sub} tone={tone(i)} />)}
-    {steps.slice(0, -1).map((_, i) => (
-      <g><path class="wire" d={`M${xs[i] + bw + 3},${by + bh / 2}H${xs[i + 1] - 4}`} /><path class="wire-head" d={right(xs[i + 1] - 4, by + bh / 2)} /></g>
-    ))}
-    {[[io, "IO"], [core, "CORE · PURE, DETERMINISTIC, RUNS IN THE BROWSER"]].map(([s, label]) => (
+  note="Everything from Normalize to Report is the pure core: scan(tree, options) → report, with no filesystem, network or clock access, so the same code runs in the CLI, in CI, on the web server and in the browser. Network checks and the LLM judge are opt-in and listed in every report.">
+  <svg class="v-wide xl" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="pipeline-w-d">
+    <desc id="pipeline-w-d">{steps.map((s, i) => `${i + 1}. ${s.name} (${s.role}).`).join(" ")} Discover and Load run in the io package; the rest in the pure core. Optional network checks and the LLM judge feed Analyze.</desc>
+    <rect class="tag" x={wide[3].x - 92} y="1" width="184" height={pillH} rx={pillH / 2} />
+    <text class="pin-eyebrow" x={wide[3].x} y="19" text-anchor="middle">NETWORK · JUDGE · OPT-IN</text>
+    <path class="wire dashed" d={`M${wide[3].x},${1 + pillH + CLEAR}V${y - R - CLEAR}`} />
+    <path class="wire" d={arrow(wide[3].x, y - R - CLEAR - 0.5, wide[3].x, y - R - CLEAR)} />
+    {pairs.map(([a, b]) => <path class={`wire${steps[a].mod === "core" ? " hot" : ""}`} d={hop(wide[a], wide[b])} />)}
+    {steps.map((s, i) => <Pin {...wide[i]} icon={s.icon} eyebrow={num(i)} name={s.name} role={s.role} tone={tone(s)} />)}
+    {groups.map((g) => (
       <g>
-        <path class="d-bracket" d={`M${s.x1},${by + bh + 16}v8H${s.x2}v-8`} />
-        <text class="node-eyebrow" x={(s.x1 + s.x2) / 2} y={by + bh + 44} text-anchor="middle">{label}</text>
+        <path class="span-line" d={`M${g.x1},${line}H${g.x2}`} />
+        {[g.x1, g.x2].map((x) => <rect class="span-end" x={x - 3.5} y={line - 3.5} width="7" height="7" />)}
+        <text class="pin-eyebrow" x={(g.x1 + g.x2) / 2} y={line + 24} text-anchor="middle">{g.text.toUpperCase()}</text>
       </g>
     ))}
-    <text class="node-role" x={W / 2} y="224" text-anchor="middle">cli, GitHub Action and web server wrap the same pipeline</text>
   </svg>
-  <svg class="v-narrow xl" viewBox={`0 0 ${NW} ${steps.length * (rh + rg) - rg}`} role="img" aria-labelledby="pipeline-n-d">
-    <desc id="pipeline-n-d">{steps.map(([n, s], i) => `${i + 1}. ${n} (${s}), in ${steps[i][2]}.`).join(" ")}</desc>
-    {steps.map(([name, sub, mod], i) => {
-      const y = i * (rh + rg);
-      return (
-        <g class={`node node-${tone(i)}`}>
-          <rect class="node-card" x="0" y={y} width={NW} height={rh} rx="10" />
-          <line class="node-sheen" x1="10" x2={NW - 10} y1={y + 0.75} y2={y + 0.75} />
-          {tone(i) === "hot" && <rect class="node-rule" x="1" y={y + 14} width="2.5" height={rh - 28} rx="1.25" />}
-          <text class="node-eyebrow" x={PAD} y={y + 36}>{num(i)}</text>
-          <text class="node-name" x={NW / 2} y={y + 29} text-anchor="middle">{name}</text>
-          <text class="node-role" x={NW / 2} y={y + 47} text-anchor="middle">{sub}</text>
-          <text class="node-eyebrow" x={NW - PAD} y={y + 36} text-anchor="end">{mod.toUpperCase()}</text>
-          {i < steps.length - 1 && <><path class="wire" d={`M34,${y + rh + 2}V${y + rh + rg - 3}`} /><path class="wire-head" d={down(34, y + rh + rg - 3)} /></>}
-        </g>
-      );
-    })}
+  <svg class="v-narrow xl" viewBox={`0 0 ${NW} ${NH}`} role="img" aria-labelledby="pipeline-n-d">
+    <desc id="pipeline-n-d">{steps.map((s, i) => `${i + 1}. ${s.name} (${s.role}), in ${s.mod}.`).join(" ")}</desc>
+    {pairs.map(([a, b]) => <path class={`wire${steps[a].mod === "core" ? " hot" : ""}`} d={hop(narrow[a], narrow[b])} />)}
+    {steps.map((s, i) => <Pin {...narrow[i]} icon={s.icon} eyebrow={num(i)} name={s.name} role={s.role} tone={tone(s)} label="right" />)}
+    {sides.map((g) => (
+      <g>
+        <path class="span-line" d={`M${gx},${g.y1}V${g.y2}`} />
+        {[g.y1, g.y2].map((yy) => <rect class="span-end" x={gx - 3.5} y={yy - 3.5} width="7" height="7" />)}
+        <text class="pin-eyebrow" transform={`translate(${gx + 24} ${(g.y1 + g.y2) / 2}) rotate(-90)`} text-anchor="middle">{g.text.toUpperCase()}</text>
+      </g>
+    ))}
   </svg>
 </Figure>

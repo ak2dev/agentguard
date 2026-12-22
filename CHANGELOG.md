@@ -4,6 +4,17 @@
 
 First public version.
 
+### The website on phones, and its diagrams redrawn (December 2026)
+
+- **Tables of entries become lists on phones** (640px and narrower): the rule catalog, a rule's variants and standards, standards coverage, the CLI reference, the Markdown docs' tables, the components in a report and My scans show each row as an entry at full width, instead of a table with most of its columns off the screen. In `/coverage/` a long list of rules folds to its first five, with a button for the rest. Tables of figures (`/benchmarks/`) still scroll, with their first column pinned. The page templates mark them `.entries` or `.pin`; `site/scripts/markdown-frames.mjs` does it for Markdown.
+- **`/scan/` on a phone:** the field and its Scan button are on the first screen, the fields no longer make iOS zoom in, links and code are typed without capitals or corrections, and the Files tab offers buttons instead of a place to drop files. In a report only the first finding starts open, so the rest read as a list.
+- **Finding a rule:** filtering the rule catalog hides the families with no match and says when nothing matches; on phones the filter stays on screen while the list scrolls.
+- **Fingers and small screens:** on touch screens targets are at least 36px tall, most of them 40 to 44px, the documentation's navigation is one row that starts at the current page, the home page no longer moves as its client cards change, its terminal wraps instead of cutting its lines off, the globe draws half as many frames on a small screen, and on a phone held sideways the header is one row, the hero ends with its button on the first screen, and the floating logo and button stay off the text.
+- **Diagrams redrawn** (How it works, and the flows in a `/scan/` report): icons in rings of one size, like the pins on the home page's globe, joined by arrows of one length, weight and head, in place of boxes with uneven arrows. `components/charts/Pin.astro` and `draw.js` are the shared parts.
+- **The retyped words** in the home page's headings get a selection box per line on phones, where they run over two lines.
+- **Also fixed, at every width:** the tails of g and y in the home page's retyped heading are no longer cut off, options without a default no longer show an empty box in the CLI reference, and with reduced motion the home page's two tickers list each item once instead of twice.
+- `tests/e2e/phone.spec.mjs` and `tests/e2e/diagrams.spec.mjs` hold all of this in CI: nothing wider than the screen or cut off at 320 and 390px, target sizes, rings and arrows of one size, and labels that stay inside their drawing.
+
 ### Faster scans, same findings (December 2026)
 
 - **Scans are two to four times faster, with byte-identical reports:** scanning `anthropics/skills` (468 files) went from 164 s to 44 s in the browser and from 104 s to 48 s natively. A pattern rule that opens with a lookbehind (32 of them, the slowest) is skipped on a text where the rest of it matches nothing, since every match needs that rest; a text that several files share (a file vendored into several skills) is searched once per pattern; regexes used on every line and word are compiled once; the Unicode and line-index loops skip plain ASCII; the percent and `\x` decoders run only on text with a `%` or `\x`. Reports before and after were compared byte for byte on the benchmark corpus (quick and standard profiles), every rule fixture and three public repositories.
