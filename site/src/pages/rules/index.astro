@@ -16,8 +16,9 @@ const ids = (m) => m.filter((x) => x.id && x.framework !== "cwe").map((x) => x.i
   <RulesByArea rules={data.rules} families={families} />
   <div class="filter" id="rule-filter-host" hidden>
     <label for="rule-filter">Filter</label>
-    <input id="rule-filter" type="search" placeholder="ID, title, old ID or standard (e.g. ASI01)" />
+    <input id="rule-filter" type="search" placeholder="ID, title, old ID or standard (e.g. ASI01)" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
   </div>
+  <p id="rule-filter-none" class="muted" role="status" hidden>No rule matches. Try part of an ID, a word from a title, or a standard such as ASI01.</p>
   {families.map((fam) => {
     const rules = data.rules.filter((r) => r.family === fam.family);
     return rules.length ? (
@@ -25,7 +26,7 @@ const ids = (m) => m.filter((x) => x.id && x.framework !== "cwe").map((x) => x.i
         <h2>{fam.name}<span class="h-count">{fam.family} · {rules.length} {rules.length === 1 ? "rule" : "rules"}</span></h2>
         {fam.about && <p class="muted">{fam.about}</p>}
         <div class="corners"><div class="table-scroll">
-          <table class="rules-table">
+          <table class="rules-table entries rule-rows">
             <thead><tr><th scope="col">ID</th><th scope="col">Title</th><th scope="col">Severity</th><th scope="col">Lane</th><th scope="col">Fix</th><th scope="col">Standards</th></tr></thead>
             <tbody>
               {rules.map((r) => (

@@ -12,14 +12,14 @@ const frontmatter = { title: "CLI reference", description: "Every agentguard com
       <p>{c.help}</p>
       {c.params.length > 0 && (
         <div class="corners"><div class="table-scroll">
-          <table>
+          <table class="entries option-rows">
             <thead><tr><th scope="col">Argument / option</th><th scope="col">Description</th><th scope="col">Default</th></tr></thead>
             <tbody>
               {c.params.map((p) => (
                 <tr>
                   <td><code>{p.kind === "argument" ? p.name.toUpperCase() : p.opts.join(", ")}</code>{p.required && " (required)"}</td>
                   <td>{p.help}</td>
-                  <td>{p.default !== null && p.default !== "False" ? <code>{p.default}</code> : ""}</td>
+                  <td>{p.default !== null && p.default !== "" && p.default !== "False" ? <code>{p.default}</code> : ""}</td>
                 </tr>
               ))}
             </tbody>

@@ -17,20 +17,26 @@ const cols = Math.max(...rows.map((r) => r.items.length));
 
 function layout(W) {
   const narrow = W < 500, labelW = narrow ? 0 : 108, right = narrow ? 0 : 64;
-  const cell = Math.min(26, (W - labelW - right) / cols), gap = 2, rowH = narrow ? cell + 26 : cell + 10;
-  const out = rows.map((r, ri) => {
-    const top = 4 + ri * rowH + (narrow ? 18 : 0);
+  // narrow: a label above each framework, and at most 15 squares in a row, so they stay large
+  // enough to tell apart
+  const across = narrow ? 15 : cols;
+  const cell = Math.min(26, (W - labelW - right) / across), gap = narrow ? 3 : 2;
+  let y = 4;
+  const out = rows.map((r) => {
+    const top = y + (narrow ? 18 : 0);
+    y = top + Math.ceil(r.items.length / across) * cell + (narrow ? 12 : 10);
     return { ...r, top, cells: r.items.map((it, ci) => {
       const b = binOf(it.rules.length);
-      return { it, x: labelW + ci * cell, y: top, s: cell - gap, cls: b ? b.cls : "h0" };
+      return { it, x: labelW + (ci % across) * cell, y: top + Math.floor(ci / across) * cell, s: cell - gap, cls: b ? b.cls : "h0" };
     }) };
   });
-  return { W, H: 8 + rows.length * rowH + (narrow ? 18 : 0), narrow, labelW, cell, rows: out };
+  return { W, H: y + 4, narrow, labelW, cell, rows: out };
 }
-const views = [["v-wide big", layout(760)], ["v-narrow big", layout(360)]];
+const views = [["v-wide big", layout(760)], ["v-narrow big", layout(330)]];
 ---
 <Figure id="heatmap" title="Rules mapped to each standard"
-  note="Each square is one item of the framework (for example ASI01). Gaps are left visible rather than filled with weak mappings. Hover a square for its title and rule count; the tables below list every rule.">
+  note="Each square is one item of the framework (for example ASI01). Gaps are left visible rather than filled with weak mappings."
+  hint="Hover a square for its title and rule count; the tables below list every rule." touchHint="The tables below list every item and its rules.">
   <ul class="legend" slot="legend">
     <li><span class="key gap-key"></span>Gap, no rule</li>
     {bins.map((b) => <li><span class={`key ${b.cls}`}></span>{b.label}</li>)}

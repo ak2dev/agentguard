@@ -41,7 +41,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
       <form id="link-form" class="stack">
         <label for="link" class="field-label">Paste a link or package name</label>
         <div class="row">
-          <input id="link" name="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
+          <input id="link" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" required
                  aria-describedby="link-formats" placeholder="https://github.com/owner/repo/tree/main/skills/pdf" />
           <button type="submit" class="btn">Scan</button>
         </div>
@@ -64,7 +64,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     <section id="panel-paste" role="tabpanel" aria-labelledby="tab-paste" class="panel" hidden>
       <form id="paste-form" class="stack">
         <label for="paste-text" class="field-label">Paste a SKILL.md, instruction file, MCP configuration or tool list</label>
-        <textarea id="paste-text" rows="14" spellcheck="false" required placeholder="---&#10;name: my-skill&#10;description: …&#10;---"></textarea>
+        <textarea id="paste-text" rows="14" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="---&#10;name: my-skill&#10;description: …&#10;---"></textarea>
         <div class="row between">
           <div class="row">
             <label for="paste-kind" class="muted">Treat as</label>
@@ -91,10 +91,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     <section id="panel-files" role="tabpanel" aria-labelledby="tab-files" class="panel" hidden>
       <div id="drop" class="drop" tabindex="0" aria-describedby="drop-help">
         <Icon name="layers" class="icon drop-icon" />
-        <p><strong>Drop a skill folder, files, or a .zip here</strong></p>
-        <p id="drop-help" class="muted small">Or choose
-          <label class="linklike"><input id="pick-files" type="file" multiple class="visually-hidden" /> files</label> or
-          <label class="linklike"><input id="pick-folder" type="file" webkitdirectory multiple class="visually-hidden" /> a folder</label>
+        <p><strong><span class="for-mouse">Drop a skill folder, files, or a .zip here</span><span class="for-touch">Pick files, a .zip or a skill folder</span></strong></p>
+        <p id="drop-help" class="muted small"><span class="for-mouse">Or choose</span>
+          <label class="linklike"><input id="pick-files" type="file" multiple class="visually-hidden" /> <span class="for-touch">Choose&nbsp;</span>files</label> <span class="for-mouse">or</span>
+          <label class="linklike"><input id="pick-folder" type="file" webkitdirectory multiple class="visually-hidden" /> <span class="for-touch">Choose&nbsp;</span>a folder</label>
         </p>
       </div>
       <p class="local-note"><Icon name="lock" class="icon small-icon" /> Scanned on your device with no network requests. Archives are read in memory, never extracted to disk. Limits: 5,000 files, 2 MB per file, 64 MB in total.</p>

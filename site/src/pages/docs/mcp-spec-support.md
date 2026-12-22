@@ -10,19 +10,19 @@ Agent Guard reads MCP artifacts statically: client configs, tool manifests, `ser
 
 "Yes" means the area's checks apply to artifacts written for that revision. "Partly" means that revision requires some of what the area checks (the notes say which). "No" means the revision has the feature but none of these requirements; the rules still run and report what later revisions require. "—" means the revision has no such feature. Checks built from a newer revision's text (for example the 2026-07-28 `$ref` rules) also run on older artifacts when the risk is the same. "Reported" means Agent Guard records the server's revision and flags it as old instead of checking it.
 
-<div class="table-scroll"><table class="matrix-table">
+<div class="table-scroll"><table class="matrix-table pin entries revision-rows">
 <thead><tr><th scope="col">Rule area</th><th scope="col">Rules</th><th scope="col">2024-11-05</th><th scope="col">2025-03-26</th><th scope="col">2025-06-18</th><th scope="col">2025-11-25</th><th scope="col">2026-07-28</th></tr></thead>
 <tbody>
-<tr><td>Client configuration</td><td><code>AG-MCP-001</code>–<code>012</code>, <code>AG-CFG-*</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Tool, prompt and resource text</td><td><code>AG-MCP-020</code>–<code>034</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Tool schemas</td><td><code>AG-SUPPLY-009/schema-ref</code>, <code>AG-MCP-032/schema-bomb</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Output schemas</td><td><code>AG-MCP-021/output-schema</code></td><td>—</td><td>—</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>MCP Apps views</td><td><code>AG-MCP-070</code>, <code>AG-CRED-011/mcp-app-form</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Tasks</td><td><code>AG-VULN-011/predictable-task-id</code></td><td>—</td><td>—</td><td>—</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Deprecated features</td><td><code>AG-HYG-005/mcp-deprecated-features</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Client authorization code</td><td><code>AG-MCP-044</code></td><td>—</td><td>No</td><td>Partly</td><td>Partly</td><td>Yes</td></tr>
-<tr><td>Remote metadata and auth probes</td><td><code>AG-CONN-*</code>, <code>--live-metadata</code></td><td>Reported</td><td>Reported</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Server and script code</td><td><code>AG-VULN-*</code>, <code>AG-FLOW-*</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Client configuration</td><td><code>AG-MCP-001</code>–<code>012</code>, <code>AG-CFG-*</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Tool, prompt and resource text</td><td><code>AG-MCP-020</code>–<code>034</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Tool schemas</td><td><code>AG-SUPPLY-009/schema-ref</code>, <code>AG-MCP-032/schema-bomb</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Output schemas</td><td><code>AG-MCP-021/output-schema</code></td><td data-label="2024-11-05">—</td><td data-label="2025-03-26">—</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>MCP Apps views</td><td><code>AG-MCP-070</code>, <code>AG-CRED-011/mcp-app-form</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Tasks</td><td><code>AG-VULN-011/predictable-task-id</code></td><td data-label="2024-11-05">—</td><td data-label="2025-03-26">—</td><td data-label="2025-06-18">—</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Deprecated features</td><td><code>AG-HYG-005/mcp-deprecated-features</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Client authorization code</td><td><code>AG-MCP-044</code></td><td data-label="2024-11-05">—</td><td data-label="2025-03-26">No</td><td data-label="2025-06-18">Partly</td><td data-label="2025-11-25">Partly</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Remote metadata and auth probes</td><td><code>AG-CONN-*</code>, <code>--live-metadata</code></td><td data-label="2024-11-05">Reported</td><td data-label="2025-03-26">Reported</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
+<tr><td>Server and script code</td><td><code>AG-VULN-*</code>, <code>AG-FLOW-*</code></td><td data-label="2024-11-05">Yes</td><td data-label="2025-03-26">Yes</td><td data-label="2025-06-18">Yes</td><td data-label="2025-11-25">Yes</td><td data-label="2026-07-28">Yes</td></tr>
 </tbody>
 </table></div>
 

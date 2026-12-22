@@ -27,7 +27,7 @@ function layout(W) {
   };
   return { W, H, y, barH, parts: parts.map((p) => ({ ...p, d: path(p) })) };
 }
-const views = [["v-wide", layout(640)], ["v-narrow", layout(360)]];
+const views = [["v-wide", layout(640)], ["v-narrow", layout(330)]];
 ---
 <Figure id="corpus" title={`${total} benchmark items`}
   note="Attacks are inert synthetic reproductions of documented patterns. Most benign items are real skills and MCP servers from vendor repositories at pinned commits; the synthetic benign items are look-alikes of the attacks.">

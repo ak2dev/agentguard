@@ -1,0 +1,32 @@
+---
+// One stop in a diagram (SVG): an icon in a ring, like the pins on the home page's globe, with its
+// name and role under it ("below" centred, "under" from the ring's left edge) or beside it
+// ("right"). tone "hot" is orange; "solid" is a drawing's focal stop, filled and lit, and needs an
+// `id` of its own for its glow. Every ring is the same size, which is what lets every arrow be the
+// same length (draw.js).
+import { icons } from "../icons";
+import { R } from "./draw.js";
+interface Props {
+  x: number; y: number; icon: string; name: string; role?: string; eyebrow?: string;
+  tone?: "plain" | "hot" | "solid"; id?: string; label?: "below" | "under" | "right"; code?: boolean;
+}
+const { x, y, icon, name, role, eyebrow, tone = "plain", id, label = "below", code = false } = Astro.props;
+const beside = label === "right";
+const tx = beside ? x + R + 14 : label === "under" ? x - R : x;
+const anchor = label === "below" ? "middle" : "start";
+// beside the ring the lines are centred on it; below, they hang from it
+const rows = [eyebrow && ["pin-eyebrow", eyebrow.toUpperCase(), 0], [code ? "pin-code" : "pin-name", name, eyebrow ? 19 : 0], role && ["pin-role", role, eyebrow ? 36 : 17]].filter(Boolean) as [string, string, number][];
+const first = beside ? y + (eyebrow ? -12 : role ? -3 : 5) : y + R + (eyebrow ? 21 : 23);
+const size = 20;
+---
+<g class={`pin pin-${tone}`}>
+  {tone === "solid" && (
+    <>
+      <radialGradient id={`glow-${id}`}><stop offset=".5" stop-color="#f86218" stop-opacity=".5" /><stop offset="1" stop-color="#f86218" stop-opacity="0" /></radialGradient>
+      <circle cx={x} cy={y} r={R + 18} fill={`url(#glow-${id})`} />
+    </>
+  )}
+  <circle class="pin-ring" cx={x} cy={y} r={R} />
+  <g class="pin-icon" transform={`translate(${x - size / 2} ${y - size / 2}) scale(${(size / 24).toFixed(4)})`}>{(icons[icon] ?? []).map((d) => <path d={d} />)}</g>
+  {rows.map(([cls, text, dy]) => <text class={cls} x={tx} y={first + dy} text-anchor={anchor}>{text}</text>)}
+</g>

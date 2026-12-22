@@ -29,7 +29,7 @@ function layout(W) {
   });
   return { W, H: 16 + rows.length * rowH + (narrow ? 22 : 8), narrow, x0, x1, items };
 }
-const views = [["v-wide", layout(640)], ["v-narrow", layout(360)]];
+const views = [["v-wide", layout(640)], ["v-narrow", layout(330)]];
 ---
 <Figure id="targets" title="Targets and actuals"
   note={`CI fails when a target is missed. Each row has its own scale; the shaded zone is where the target is met.${perf ? ` Scan time is for ${perf.skills} skills and ${perf.configs} server configs.` : ""}`}>

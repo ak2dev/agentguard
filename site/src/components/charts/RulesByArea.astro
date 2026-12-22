@@ -10,7 +10,7 @@ const extensions = rules.filter((r) => r.extension).length;
 const max = Math.max(...rows.map((r) => r.n));
 
 function layout(W) {
-  const narrow = W < 500, labelW = narrow ? 150 : 190, rowH = 26, bar = 14, right = 34;
+  const narrow = W < 500, labelW = narrow ? 170 : 190, rowH = 26, bar = 14, right = 34;
   const plotW = W - labelW - right;
   const items = rows.map((r, i) => {
     const y = 6 + i * rowH, w = Math.max(2, plotW * r.n / max), x = labelW, rr = Math.min(4, w);
@@ -19,7 +19,7 @@ function layout(W) {
   });
   return { W, H: 10 + rows.length * rowH, labelW, bar, items };
 }
-const views = [["v-wide", layout(640)], ["v-narrow", layout(360)]];
+const views = [["v-wide", layout(640)], ["v-narrow", layout(330)]];
 ---
 <Figure id="areas" title={`${rules.length} rules by family`}
   note={`${rules.length - extensions} rules make up the catalogue; ${extensions} more extend it (policy outcomes and MCP extensions). Every rule has unsafe and safe fixtures that CI runs on every change. A higher count is not better coverage: one well-made rule can cover a whole technique.`}>

@@ -32,6 +32,7 @@
     { id: "files", label: "filesystem", lat: 8, lon: -94, icon: "lock", at: 1.0 },
     { id: "slack", label: "slack", lat: 18, lon: -42, icon: "send", at: 1.2 },
   ];
+  const beside = matchMedia("(min-width: 761px)");
   const byId = {};
   for (const n of nodes) {
     n.v = unit(n.lat, n.lon);
@@ -212,8 +213,9 @@
     ctx.globalAlpha = 1;
 
     // Callouts sit beside their node and fade with it, or as they run out of room in
-    // the section (they may overhang the canvas into its margins).
-    for (const c of callouts) {
+    // the section (they may overhang the canvas into its margins). On small screens they
+    // stand under the globe instead (.graph.live .callout in global.css).
+    if (beside.matches) for (const c of callouts) {
       const n = c.node, want = c.side === "left" ? n.x - pin - 24 - c.w : n.x + pin + 26;
       const x = Math.max(room[0], Math.min(room[1] - c.w, want));
       const o = Math.min(n.o, ease((t - c.at) / 0.6)) * (1 - smooth(0, 60, Math.abs(want - x)));
@@ -235,11 +237,14 @@
     ctx.restore();
   }
 
+  // On a small screen the globe moves about a quarter of a pixel a frame at 30 frames a second, so
+  // more would not show; half the frames leaves a phone's processor free for scrolling.
   function loop(now) {
+    raf = visible ? requestAnimationFrame(loop) : 0;
+    if (W < 700 && last && now - last < 30) return;
     t += last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     draw();
-    raf = visible ? requestAnimationFrame(loop) : 0;
   }
 
   function resize() {
